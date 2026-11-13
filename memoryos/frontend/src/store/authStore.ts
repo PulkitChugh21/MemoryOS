@@ -38,7 +38,11 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.setItem('memoryos_token', data.access_token);
       set({ user: data.user, token: data.access_token, isLoading: false });
     } catch (err: any) {
-      const message = err.response?.data?.detail?.error?.message || 'Login failed';
+      const detail = err.response?.data?.detail;
+      const message =
+        typeof detail === 'string' ? detail :
+        detail?.error?.message || detail?.message ||
+        err.message || 'Login failed';
       set({ error: message, isLoading: false });
     }
   },
@@ -50,7 +54,11 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.setItem('memoryos_token', data.access_token);
       set({ user: data.user, token: data.access_token, isLoading: false });
     } catch (err: any) {
-      const message = err.response?.data?.detail?.error?.message || 'Registration failed';
+      const detail = err.response?.data?.detail;
+      const message =
+        typeof detail === 'string' ? detail :
+        detail?.error?.message || detail?.message ||
+        err.message || 'Registration failed';
       set({ error: message, isLoading: false });
     }
   },
