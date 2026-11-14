@@ -66,7 +66,10 @@ async def health_debug():
     try:
         from app.memory.semantic import get_qdrant_client
         client = get_qdrant_client()
-        collections = await client.get_collections()
+        collections = client.get_collections()
+        # Handle both sync and async return types
+        if hasattr(collections, '__await__'):
+            collections = await collections
         results["qdrant"] = f"connected_ok ({len(collections.collections)} collections)"
     except Exception as e:
         results["qdrant"] = f"FAILED: {type(e).__name__}: {str(e)}"

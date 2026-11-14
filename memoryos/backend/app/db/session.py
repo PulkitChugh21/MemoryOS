@@ -28,6 +28,13 @@ def get_engine():
             max_overflow=10,
             pool_pre_ping=True,  # Check connection health before use
             pool_recycle=300,    # Recycle connections every 5 min (Supabase drops idle)
+            # PgBouncer (Supabase connection pooler) does not support prepared
+            # statements. Disable asyncpg's statement cache to avoid
+            # "DuplicatePreparedStatementError" on transaction-mode poolers.
+            connect_args={
+                "statement_cache_size": 0,
+                "prepared_statement_cache_size": 0,
+            },
         )
     return _engine
 
