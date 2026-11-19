@@ -133,6 +133,9 @@ export default function RegisterPage() {
                 onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(79, 209, 197, 0.1)'; }}
                 onBlur={(e) => { e.target.style.borderColor = 'rgba(139, 150, 172, 0.12)'; e.target.style.boxShadow = 'none'; }}
               />
+              <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--color-text-muted)', lineHeight: '16px' }}>
+                Must be 8+ characters with uppercase, lowercase, and a number.
+              </div>
             </div>
             <button id="register-submit" type="submit" disabled={isLoading} className="btn-primary" style={{ width: '100%', padding: '13px', fontSize: '15px' }}>
               {isLoading ? 'Creating account...' : 'Create Account'}

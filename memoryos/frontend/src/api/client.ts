@@ -23,13 +23,18 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Handle 401 responses globally
+// Handle 401 responses globally — but NOT on auth endpoints (login/register)
+// Otherwise the interceptor eats the 401 error before authStore can read it
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('memoryos_token');
-      window.location.href = '/login';
+      const url = error.config?.url || '';
+      const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/register');
+      if (!isAuthEndpoint) {
+        localStorage.removeItem('memoryos_token');
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }
