@@ -99,18 +99,58 @@ async def login(
     Login with email and password.
     Returns a JWT access token on success.
     """
-    result = await db.execute(
-        select(User).where(User.email == payload.email)
-    )
-    user = result.scalar_one_or_none()
+    try:
+        result = await db.execute(
+            select(User).where(User.email == payload.email)
+        )
+        user = result.scalar_one_or_none()
+    except Exception as e:
+        logger.error("login_db_error", email=payload.email, error=str(e)[:300])
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": {
+                    "code": "DATABASE_ERROR",
+                    "message": "Unable to reach the database. Please try again in a moment.",
+                    "details": {},
+                }
+            },
+        )
 
-    if not user or not verify_password(payload.password, user.hashed_password):
+    if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
                 "error": {
                     "code": "INVALID_CREDENTIALS",
-                    "message": "Incorrect email or password.",
+                    "message": "No account found with this email address.",
+                    "details": {},
+                }
+            },
+        )
+
+    try:
+        password_valid = verify_password(payload.password, user.hashed_password)
+    except Exception as e:
+        logger.error("login_password_verify_error", email=payload.email, error=str(e)[:200])
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "error": {
+                    "code": "AUTH_ERROR",
+                    "message": "Authentication error. Please try resetting your password or creating a new account.",
+                    "details": {},
+                }
+            },
+        )
+
+    if not password_valid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error": {
+                    "code": "INVALID_CREDENTIALS",
+                    "message": "Incorrect password. Please try again.",
                     "details": {},
                 }
             },

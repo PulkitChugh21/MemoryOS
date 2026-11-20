@@ -58,8 +58,13 @@ function extractErrorMessage(err: any, fallback: string): string {
   }
 
   // Our structured error format: { detail: { error: { message: "..." } } }
+  // Also handle legacy format: { error: { message: "..." } }
   if (typeof detail === 'object' && detail?.error?.message) {
     return detail.error.message;
+  }
+  const topLevelError = err.response.data?.error;
+  if (typeof topLevelError === 'object' && topLevelError?.message) {
+    return topLevelError.message;
   }
 
   // Plain string detail

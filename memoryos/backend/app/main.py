@@ -79,10 +79,12 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=500,
             content={
-                "error": {
-                    "code": "INTERNAL_ERROR",
-                    "message": "An unexpected error occurred.",
-                    "details": {},
+                "detail": {
+                    "error": {
+                        "code": "INTERNAL_ERROR",
+                        "message": "An unexpected error occurred. Please try again.",
+                        "details": {},
+                    }
                 }
             },
         )

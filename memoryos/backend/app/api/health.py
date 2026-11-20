@@ -88,3 +88,20 @@ async def health_debug():
 
     return results
 
+
+@router.get("/health/users")
+async def health_users():
+    """Debug: list registered user emails and status (no passwords/tokens)."""
+    try:
+        from app.db.session import get_engine
+        from sqlalchemy import text
+        engine = get_engine()
+        async with engine.connect() as conn:
+            rows = await conn.execute(
+                text("SELECT email, is_active, created_at FROM users ORDER BY created_at DESC LIMIT 20")
+            )
+            users = [{"email": r[0], "is_active": r[1], "created_at": str(r[2])} for r in rows]
+            return {"users": users, "count": len(users)}
+    except Exception as e:
+        return {"error": f"{type(e).__name__}: {str(e)[:300]}"}
+
