@@ -105,3 +105,55 @@ async def health_users():
     except Exception as e:
         return {"error": f"{type(e).__name__}: {str(e)[:300]}"}
 
+
+@router.get("/health/test-session")
+async def health_test_session():
+    """Debug: test DB via ORM session (same path as login) to diagnose 503s."""
+    from app.db.session import get_session_factory
+    from sqlalchemy import select, text
+    from app.db.models import User
+
+    results = {}
+
+    # Test 1: Raw text query via session
+    factory = get_session_factory()
+    try:
+        async with factory() as session:
+            row = await session.execute(text("SELECT count(*) FROM users"))
+            count = row.scalar()
+            results["raw_query"] = f"ok ({count} users)"
+    except Exception as e:
+        results["raw_query"] = f"FAILED: {type(e).__name__}: {str(e)[:300]}"
+
+    # Test 2: ORM query via session (same as login does)
+    try:
+        async with factory() as session:
+            result = await session.execute(
+                select(User).where(User.email == "pulkitchugh1611@gmail.com")
+            )
+            user = result.scalar_one_or_none()
+            if user:
+                results["orm_query"] = f"ok (found user {user.email}, active={user.is_active})"
+                results["password_hash_prefix"] = user.hashed_password[:20] + "..." if user.hashed_password else "NONE"
+            else:
+                results["orm_query"] = "ok (user NOT FOUND)"
+    except Exception as e:
+        results["orm_query"] = f"FAILED: {type(e).__name__}: {str(e)[:300]}"
+
+    # Test 3: ORM query for the working account
+    try:
+        async with factory() as session:
+            result = await session.execute(
+                select(User).where(User.email == "pulkitchugh1111@gmail.com")
+            )
+            user = result.scalar_one_or_none()
+            if user:
+                results["orm_query_1111"] = f"ok (found user {user.email}, active={user.is_active})"
+                results["password_hash_prefix_1111"] = user.hashed_password[:20] + "..." if user.hashed_password else "NONE"
+            else:
+                results["orm_query_1111"] = "ok (user NOT FOUND)"
+    except Exception as e:
+        results["orm_query_1111"] = f"FAILED: {type(e).__name__}: {str(e)[:300]}"
+
+    return results
+

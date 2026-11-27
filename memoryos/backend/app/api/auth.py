@@ -105,14 +105,16 @@ async def login(
         )
         user = result.scalar_one_or_none()
     except Exception as e:
-        logger.error("login_db_error", email=payload.email, error=str(e)[:300])
+        error_type = type(e).__name__
+        error_msg = str(e)[:300]
+        logger.error("login_db_error", email=payload.email, error_type=error_type, error=error_msg)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "error": {
                     "code": "DATABASE_ERROR",
-                    "message": "Unable to reach the database. Please try again in a moment.",
-                    "details": {},
+                    "message": f"Database error: {error_type}. Please try again in a moment.",
+                    "details": {"debug": error_msg},
                 }
             },
         )
