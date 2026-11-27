@@ -60,7 +60,7 @@ class User(Base):
     )
 
     # Relationships
-    projects = relationship("Project", back_populates="owner", lazy="selectin")
+    projects = relationship("Project", back_populates="owner", lazy="select")
 
     def __repr__(self) -> str:
         return f"<User {self.email}>"
@@ -110,13 +110,13 @@ class Project(Base):
     # Relationships
     owner = relationship("User", back_populates="projects")
     episodes = relationship(
-        "MemoryEpisode", back_populates="project", lazy="selectin"
+        "MemoryEpisode", back_populates="project", lazy="select"
     )
     facts = relationship(
-        "MemoryFact", back_populates="project", lazy="selectin"
+        "MemoryFact", back_populates="project", lazy="select"
     )
     files = relationship(
-        "ProjectFile", back_populates="project", lazy="selectin"
+        "ProjectFile", back_populates="project", lazy="select"
     )
 
     # Indexes

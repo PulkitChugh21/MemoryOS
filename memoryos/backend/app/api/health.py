@@ -106,54 +106,80 @@ async def health_users():
         return {"error": f"{type(e).__name__}: {str(e)[:300]}"}
 
 
-@router.get("/health/test-session")
-async def health_test_session():
-    """Debug: test DB via ORM session (same path as login) to diagnose 503s."""
-    from app.db.session import get_session_factory
-    from sqlalchemy import select, text
-    from app.db.models import User
+@router.get("/health/migrate-phase2")
+async def migrate_phase2():
+    """
+    Create Phase 2 tables (memory_facts, project_files) if they don't exist.
+    Safe to call multiple times — uses CREATE TABLE IF NOT EXISTS.
+    Remove this endpoint after migration is confirmed.
+    """
+    from app.db.session import get_engine
+    from sqlalchemy import text
 
+    engine = get_engine()
     results = {}
 
-    # Test 1: Raw text query via session
-    factory = get_session_factory()
-    try:
-        async with factory() as session:
-            row = await session.execute(text("SELECT count(*) FROM users"))
-            count = row.scalar()
-            results["raw_query"] = f"ok ({count} users)"
-    except Exception as e:
-        results["raw_query"] = f"FAILED: {type(e).__name__}: {str(e)[:300]}"
+    create_memory_facts = """
+    CREATE TABLE IF NOT EXISTS memory_facts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        fact_type VARCHAR(50) NOT NULL,
+        key VARCHAR(500) NOT NULL,
+        value TEXT NOT NULL,
+        source VARCHAR(50) NOT NULL DEFAULT 'conversation',
+        source_episode_id UUID REFERENCES memory_episodes(id) ON DELETE SET NULL,
+        confidence FLOAT DEFAULT 0.8,
+        is_stale BOOLEAN DEFAULT FALSE,
+        ttl_days INTEGER,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS ix_facts_project_type ON memory_facts(project_id, fact_type);
+    CREATE INDEX IF NOT EXISTS ix_facts_project_key ON memory_facts(project_id, key);
+    CREATE INDEX IF NOT EXISTS ix_facts_project_stale ON memory_facts(project_id, is_stale);
+    """
 
-    # Test 2: ORM query via session (same as login does)
-    try:
-        async with factory() as session:
-            result = await session.execute(
-                select(User).where(User.email == "pulkitchugh1611@gmail.com")
-            )
-            user = result.scalar_one_or_none()
-            if user:
-                results["orm_query"] = f"ok (found user {user.email}, active={user.is_active})"
-                results["password_hash_prefix"] = user.hashed_password[:20] + "..." if user.hashed_password else "NONE"
-            else:
-                results["orm_query"] = "ok (user NOT FOUND)"
-    except Exception as e:
-        results["orm_query"] = f"FAILED: {type(e).__name__}: {str(e)[:300]}"
+    create_project_files = """
+    CREATE TABLE IF NOT EXISTS project_files (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        filename VARCHAR(500) NOT NULL,
+        file_path VARCHAR(1000) NOT NULL,
+        mime_type VARCHAR(100) NOT NULL DEFAULT 'text/plain',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        version INTEGER NOT NULL DEFAULT 1,
+        parent_version_id UUID REFERENCES project_files(id) ON DELETE SET NULL,
+        diff_summary TEXT,
+        chunk_count INTEGER NOT NULL DEFAULT 0,
+        is_current BOOLEAN NOT NULL DEFAULT TRUE,
+        uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS ix_files_project_filename ON project_files(project_id, filename, is_current);
+    CREATE INDEX IF NOT EXISTS ix_files_project_current ON project_files(project_id, is_current);
+    """
 
-    # Test 3: ORM query for the working account
-    try:
-        async with factory() as session:
-            result = await session.execute(
-                select(User).where(User.email == "pulkitchugh1111@gmail.com")
-            )
-            user = result.scalar_one_or_none()
-            if user:
-                results["orm_query_1111"] = f"ok (found user {user.email}, active={user.is_active})"
-                results["password_hash_prefix_1111"] = user.hashed_password[:20] + "..." if user.hashed_password else "NONE"
-            else:
-                results["orm_query_1111"] = "ok (user NOT FOUND)"
-    except Exception as e:
-        results["orm_query_1111"] = f"FAILED: {type(e).__name__}: {str(e)[:300]}"
+    async with engine.begin() as conn:
+        try:
+            await conn.execute(text(create_memory_facts))
+            results["memory_facts"] = "created_or_exists"
+        except Exception as e:
+            results["memory_facts"] = f"FAILED: {type(e).__name__}: {str(e)[:200]}"
+
+        try:
+            await conn.execute(text(create_project_files))
+            results["project_files"] = "created_or_exists"
+        except Exception as e:
+            results["project_files"] = f"FAILED: {type(e).__name__}: {str(e)[:200]}"
+
+    # Verify
+    async with engine.connect() as conn:
+        for table in ["memory_facts", "project_files"]:
+            try:
+                row = await conn.execute(text(f"SELECT count(*) FROM {table}"))
+                count = row.scalar()
+                results[f"{table}_count"] = count
+            except Exception as e:
+                results[f"{table}_verify"] = f"FAILED: {str(e)[:100]}"
 
     return results
 
