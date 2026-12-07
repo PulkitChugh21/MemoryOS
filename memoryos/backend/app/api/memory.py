@@ -114,10 +114,11 @@ async def get_sessions(
 ):
     from app.api.projects import _get_user_project
 
-    _, (sessions, total) = await asyncio.gather(
-        run_readonly(lambda db: _get_user_project(db, project_id, user_id)),
-        run_readonly(lambda db: list_sessions(db, project_id, limit=limit, offset=offset)),
-    )
+    async def _fetch(db: AsyncSession):
+        await _get_user_project(db, project_id, user_id)
+        return await list_sessions(db, project_id, limit=limit, offset=offset)
+
+    sessions, total = await run_readonly(_fetch)
     return SessionListResponse(sessions=sessions, total=total)
 
 
@@ -206,86 +207,64 @@ async def get_timeline(
 ):
     """
     Get combined timeline events for a project.
-    Runs project validation and selected feeds concurrently over the fast read pool.
+    Uses a single pooled read session to verify ownership and gather selected feeds.
     """
     from app.api.projects import _get_user_project
 
-    async def _fetch_sessions() -> list[TimelineEvent]:
-        sessions, _ = await run_readonly(lambda db: list_sessions(db, project_id, limit=limit))
-        return [
-            TimelineEvent(
-                event_type="conversation",
-                event_id=uuid.UUID(s["session_id"]),
-                title=s["first_message"][:100] if s["first_message"] else "New conversation",
-                description=f"{s['turn_count']} messages",
-                timestamp=datetime.fromisoformat(s["started_at"]),
-                metadata={"turn_count": s["turn_count"], "session_id": s["session_id"]},
-            )
-            for s in sessions
-        ]
+    async def _fetch(db: AsyncSession) -> list[TimelineEvent]:
+        await _get_user_project(db, project_id, user_id)
+        events: list[TimelineEvent] = []
 
-    async def _fetch_files() -> list[TimelineEvent]:
-        async def _q(db: AsyncSession):
-            res = await db.execute(
+        if not event_type or event_type == "conversation":
+            sessions, _ = await list_sessions(db, project_id, limit=limit)
+            for s in sessions:
+                events.append(TimelineEvent(
+                    event_type="conversation",
+                    event_id=uuid.UUID(s["session_id"]),
+                    title=s["first_message"][:100] if s["first_message"] else "New conversation",
+                    description=f"{s['turn_count']} messages",
+                    timestamp=datetime.fromisoformat(s["started_at"]),
+                    metadata={"turn_count": s["turn_count"], "session_id": s["session_id"]},
+                ))
+
+        if not event_type or event_type in ("file_upload", "file_update"):
+            file_res = await db.execute(
                 select(ProjectFile)
                 .where(ProjectFile.project_id == project_id)
                 .order_by(ProjectFile.uploaded_at.desc())
                 .limit(limit)
             )
-            return list(res.scalars().all())
+            for f in file_res.scalars().all():
+                events.append(TimelineEvent(
+                    event_type="file_update" if f.version > 1 else "file_upload",
+                    event_id=f.id,
+                    title=f"{'Updated' if f.version > 1 else 'Uploaded'}: {f.filename}",
+                    description=f.diff_summary or f"v{f.version} — {f.size_bytes} bytes, {f.chunk_count} chunks",
+                    timestamp=f.uploaded_at,
+                    metadata={"filename": f.filename, "version": f.version, "size_bytes": f.size_bytes},
+                ))
 
-        rows = await run_readonly(_q)
-        return [
-            TimelineEvent(
-                event_type="file_update" if f.version > 1 else "file_upload",
-                event_id=f.id,
-                title=f"{'Updated' if f.version > 1 else 'Uploaded'}: {f.filename}",
-                description=f.diff_summary or f"v{f.version} — {f.size_bytes} bytes, {f.chunk_count} chunks",
-                timestamp=f.uploaded_at,
-                metadata={"filename": f.filename, "version": f.version, "size_bytes": f.size_bytes},
-            )
-            for f in rows
-        ]
-
-    async def _fetch_facts() -> list[TimelineEvent]:
-        async def _q(db: AsyncSession):
-            res = await db.execute(
+        if not event_type or event_type == "fact_extracted":
+            fact_res = await db.execute(
                 select(MemoryFact)
                 .where(MemoryFact.project_id == project_id)
                 .order_by(MemoryFact.created_at.desc())
                 .limit(limit)
             )
-            return list(res.scalars().all())
+            for fact in fact_res.scalars().all():
+                events.append(TimelineEvent(
+                    event_type="fact_extracted",
+                    event_id=fact.id,
+                    title=f"[{fact.fact_type}] {fact.key}",
+                    description=fact.value[:200],
+                    timestamp=fact.created_at,
+                    metadata={"fact_type": fact.fact_type, "confidence": fact.confidence, "source": fact.source},
+                ))
 
-        rows = await run_readonly(_q)
-        return [
-            TimelineEvent(
-                event_type="fact_extracted",
-                event_id=fact.id,
-                title=f"[{fact.fact_type}] {fact.key}",
-                description=fact.value[:200],
-                timestamp=fact.created_at,
-                metadata={"fact_type": fact.fact_type, "confidence": fact.confidence, "source": fact.source},
-            )
-            for fact in rows
-        ]
+        events.sort(key=lambda e: e.timestamp, reverse=True)
+        return events[:limit]
 
-    tasks = [run_readonly(lambda db: _get_user_project(db, project_id, user_id))]
-    if not event_type or event_type == "conversation":
-        tasks.append(_fetch_sessions())
-    if not event_type or event_type in ("file_upload", "file_update"):
-        tasks.append(_fetch_files())
-    if not event_type or event_type == "fact_extracted":
-        tasks.append(_fetch_facts())
-
-    results = await asyncio.gather(*tasks)
-    events: list[TimelineEvent] = []
-    for batch in results[1:]:
-        events.extend(batch)
-
-    events.sort(key=lambda e: e.timestamp, reverse=True)
-    events = events[:limit]
-
+    events = await run_readonly(_fetch)
     return TimelineResponse(events=events, total=len(events))
 
 
@@ -323,12 +302,16 @@ async def get_workspace_overview(
 ):
     """
     Combined workspace loader for ChatPage: fetches project metadata, memory stats,
-    recent facts, and recent sessions in parallel in a single HTTP request.
+    recent facts, and recent sessions in one pooled DB session in parallel with Qdrant stats.
     """
-    row, facts, (sessions, total_sessions), vector_info = await asyncio.gather(
-        run_readonly(lambda db: _fetch_project_and_counts(db, project_id, user_id)),
-        run_readonly(lambda db: get_facts(db, project_id, limit=20)),
-        run_readonly(lambda db: list_sessions(db, project_id, limit=20)),
+    async def _fetch_db_bundle(db: AsyncSession):
+        row = await _fetch_project_and_counts(db, project_id, user_id)
+        facts = await get_facts(db, project_id, limit=20)
+        sessions, total_sessions = await list_sessions(db, project_id, limit=20)
+        return row, facts, sessions, total_sessions
+
+    (row, facts, sessions, total_sessions), vector_info = await asyncio.gather(
+        run_readonly(_fetch_db_bundle),
         get_collection_info(project_id),
     )
 

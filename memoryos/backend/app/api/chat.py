@@ -54,10 +54,14 @@ async def _prepare_chat_inputs(
     """
     from app.api.projects import _get_user_project
 
-    project, all_episodes, all_fact_docs, query_embedding, file_chunks = await asyncio.gather(
-        run_readonly(lambda db: _get_user_project(db, project_id, user_id)),
-        run_readonly(lambda db: get_recent_episodes(db, project_id, limit=200)),
-        run_readonly(lambda db: get_all_facts_text(db, project_id, limit=200)),
+    async def _fetch_db_bundle(db):
+        proj = await _get_user_project(db, project_id, user_id)
+        eps = await get_recent_episodes(db, project_id, limit=200)
+        facts = await get_all_facts_text(db, project_id, limit=200)
+        return proj, eps, facts
+
+    (project, all_episodes, all_fact_docs), query_embedding, file_chunks = await asyncio.gather(
+        run_readonly(_fetch_db_bundle),
         generate_query_embedding(message),
         scroll_file_chunks(project_id, limit=200),
     )

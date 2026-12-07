@@ -58,19 +58,22 @@ def get_engine():
 
 
 def get_readonly_engine():
-    """Get or create the AUTOCOMMIT read-only engine (eliminates BEGIN/COMMIT round trips)."""
+    """
+    Get or create the read-only pooled engine.
+    Keeps explicit transaction mode (no AUTOCOMMIT) so Supavisor port 6543
+    pins a Postgres backend across asyncpg prepare+execute, while avoiding
+    pre_ping overhead via run_readonly() retry recovery.
+    """
     global _readonly_engine
     if _readonly_engine is None:
         settings = get_settings()
         _readonly_engine = create_async_engine(
             settings.database_url,
             echo=settings.app_debug,
-            isolation_level="AUTOCOMMIT",
             pool_size=5,
             max_overflow=5,
             pool_pre_ping=False,
             pool_recycle=45,
-            pool_reset_on_return=None,
             connect_args=_common_connect_args(),
         )
     return _readonly_engine
@@ -101,7 +104,7 @@ def get_readonly_session_factory():
 
 
 def _is_transient_connection_error(exc: Exception) -> bool:
-    """Return True if an exception indicates a dropped/stale pooled DB socket."""
+    """Return True if an exception indicates a dropped/stale pooled DB socket or pooler reset."""
     if isinstance(exc, DBAPIError) and getattr(exc, "connection_invalidated", False):
         return True
     if isinstance(exc, (OSError, TimeoutError, ConnectionError, InterfaceError, OperationalError)):
@@ -116,13 +119,15 @@ def _is_transient_connection_error(exc: Exception) -> bool:
             "reset by peer",
             "broken pipe",
             "underlying connection is closed",
+            "prepared statement",
+            "does not exist",
         )
     )
 
 
 async def run_readonly(op: Callable[[AsyncSession], Awaitable[T]]) -> T:
     """
-    Execute a read-only DB coroutine on the fast AUTOCOMMIT pool.
+    Execute a read-only DB coroutine on the read pool (BEGIN + query + auto-rollback, no COMMIT).
     Automatically invalidates dead pooled connections and retries once on disconnect.
     """
     factory = get_readonly_session_factory()

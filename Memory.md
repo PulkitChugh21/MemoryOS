@@ -198,6 +198,7 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-07 | Added `.pdf` (`pypdf`) and `.docx` (`python-docx`) parsing, table extraction, v1→v2 diff extraction, and `GET /files/supported-types` endpoint (still \$0/month OSS stack) |
 | 2026-12-07 | Switched external Supabase pooler connections to SQLAlchemy `NullPool`, refactored `files.py` uploads to short-lived DB sessions, and wrapped sync Qdrant SDK calls in `asyncio.to_thread` to prevent PgBouncer socket drops & loop blocking |
 | 2026-12-08 | Replaced per-request `NullPool` handshakes with bounded `QueuePool` (45s recycle) + `AUTOCOMMIT` read-only pool (`run_readonly` with automatic stale-socket retry), batched Gemini embeddings & Qdrant upserts (`_known_collections` cache), eliminated `list_sessions` N+1 queries, parallelized `upload_file`/`chat` I/O, added `/memory/{id}/overview`, and enabled React Query caching/prefetching across project sections |
+| 2026-12-08 | Kept read pool in explicit transaction mode (`BEGIN`/`ROLLBACK`, no `AUTOCOMMIT`) so Supavisor port 6543 pins Postgres backends between `asyncpg` prepare & execute steps, and consolidated `timeline`/`overview`/`chat` DB reads onto single pooled sessions |
 
 ## 📝 How to Update This File
 

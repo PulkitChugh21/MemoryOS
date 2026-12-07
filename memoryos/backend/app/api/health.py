@@ -88,7 +88,7 @@ async def health_debug():
         port_part = "unknown"
     results["database_url_masked"] = masked
     results["database_port"] = port_part
-    results["database_pool_mode"] = "queue_pool_autocommit" if is_external_pooler(db_url) else "queue_pool"
+    results["database_pool_mode"] = "queue_pool_resilient" if is_external_pooler(db_url) else "queue_pool"
 
     return results
 
