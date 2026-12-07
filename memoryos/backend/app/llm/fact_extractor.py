@@ -105,9 +105,11 @@ async def _run_fact_extraction(prompt: str, valid_types: set[str], label: str) -
 
 async def extract_facts(user_message: str, assistant_response: str) -> list[dict]:
     """Extract structured facts from a conversation turn."""
-    prompt = EXTRACTION_PROMPT.format(
-        user_message=user_message[:3000],
-        assistant_response=assistant_response[:3000],
+    # Use literal replacement instead of .format() because JSON schema braces appear in prompt
+    prompt = (
+        EXTRACTION_PROMPT
+        .replace("{user_message}", user_message[:3000])
+        .replace("{assistant_response}", assistant_response[:3000])
     )
     return await _run_fact_extraction(prompt, CONVERSATION_FACT_TYPES, "conversation")
 

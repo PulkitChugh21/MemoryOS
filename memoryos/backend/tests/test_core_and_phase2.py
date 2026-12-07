@@ -298,6 +298,18 @@ class TestPdfAndDocxSupport(unittest.TestCase):
         self.assertIn(".pdf", data["categories"]["documents"])
         self.assertIn(".docx", data["categories"]["documents"])
 
+    def test_extract_facts_conversation_prompt_and_parsing(self):
+        import asyncio
+        from app.llm import fact_extractor
+
+        mock_resp = '[{"fact_type":"decision","key":"Cache","value":"Use Upstash Redis","confidence":0.95}]'
+        with patch("app.llm.fact_extractor.generate_fast_response", new=AsyncMock(return_value=mock_resp)):
+            facts = asyncio.run(fact_extractor.extract_facts("Use Upstash Redis for cache.", "Noted!"))
+
+        self.assertEqual(len(facts), 1)
+        self.assertEqual(facts[0]["key"], "Cache")
+        self.assertEqual(facts[0]["value"], "Use Upstash Redis")
+
 
 if __name__ == "__main__":
     unittest.main()

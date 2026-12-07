@@ -15,14 +15,16 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.security import get_current_user_id
 from app.db.models import ProjectFile
-from app.db.session import get_db
+from app.db.session import get_db, get_session_factory
 from app.llm.fact_extractor import extract_facts_from_file
 from app.memory.file_processor import (
     _get_mime_type,
     _validate_file,
     check_existing_file,
+    chunk_text,
+    embed_and_store_chunks,
     extract_text_from_file,
-    process_file_upload,
+    generate_diff_summary,
 )
 from app.memory.structured import store_fact
 from app.schemas import (
@@ -64,23 +66,19 @@ async def upload_file(
     project_id: uuid.UUID,
     file: UploadFile = File(...),
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     """
-    Upload a file to a project's memory.
-    Files are chunked, embedded, and stored for semantic retrieval.
-    Re-uploading the same filename creates a new version.
+    Upload a file to a project's memory (.pdf, .docx, text, or code).
+    Uses short-lived DB sessions so Supabase PgBouncer connections are never held
+    open across slow Storage, Qdrant, or Gemini API calls.
     """
-    # Validate project access
     from app.api.projects import _get_user_project
-    await _get_user_project(db, project_id, user_id)
 
-    # Read file content
+    # Read & validate file content before touching DB
     file_content = await file.read()
     filename = file.filename or "unnamed_file"
     size_bytes = len(file_content)
 
-    # Validate file metadata
     validation_error = _validate_file(filename, size_bytes)
     if validation_error:
         raise HTTPException(
@@ -109,29 +107,43 @@ async def upload_file(
             },
         )
 
-    # Check existing version first so we preserve old storage versions and can compute an AI diff
-    existing = await check_existing_file(db, project_id, filename)
-    next_version = (existing.version + 1) if existing else 1
-    file_path = f"{project_id}/v{next_version}/{filename}"
-    previous_content: Optional[str] = None
-    detected_mime = _get_mime_type(filename)
+    # Short DB Session 1: verify project ownership and look up existing current version
+    factory = get_session_factory()
+    existing_id: Optional[uuid.UUID] = None
+    existing_version: int = 0
+    existing_path: Optional[str] = None
+    existing_filename: Optional[str] = None
 
-    # Store in Supabase Storage (with previous-version fetch + versioned key)
+    async with factory() as db:
+        await _get_user_project(db, project_id, user_id)
+        existing = await check_existing_file(db, project_id, filename)
+        if existing:
+            existing_id = existing.id
+            existing_version = existing.version
+            existing_path = existing.file_path
+            existing_filename = existing.filename
+
+    is_new_version = existing_id is not None
+    next_version = (existing_version + 1) if is_new_version else 1
+    file_id = uuid.uuid4()
+    file_path = f"{project_id}/v{next_version}/{filename}"
+    detected_mime = _get_mime_type(filename)
+    previous_content: Optional[str] = None
+
+    # External I/O phase (ZERO DB connection held open): Storage + Qdrant + Gemini
+    settings = get_settings()
     try:
-        settings = get_settings()
         from supabase import create_client
         supabase_client = create_client(settings.supabase_url, settings.supabase_service_key)
         bucket = supabase_client.storage.from_(settings.supabase_storage_bucket)
 
-        # Fetch previous content before writing new version (if re-upload)
-        if existing and existing.file_path and not existing.file_path.startswith("local/"):
+        if is_new_version and existing_path and not existing_path.startswith("local/"):
             try:
-                old_bytes = bucket.download(existing.file_path)
-                previous_content = extract_text_from_file(existing.filename, old_bytes)
+                old_bytes = bucket.download(existing_path)
+                previous_content = extract_text_from_file(existing_filename or filename, old_bytes)
             except Exception as prev_err:
                 logger.warning("previous_version_download_failed", error=str(prev_err)[:150])
 
-        # Upload directly; create bucket only if missing (avoids false 409 from get_bucket/create_bucket)
         upload_opts = {"content-type": file.content_type or detected_mime, "upsert": "true"}
         try:
             bucket.upload(path=file_path, file=file_content, file_options=upload_opts)
@@ -143,46 +155,84 @@ async def upload_file(
                         options={"public": False},
                     )
                 except Exception:
-                    pass  # Already exists / race
+                    pass
                 bucket.upload(path=file_path, file=file_content, file_options=upload_opts)
             else:
                 raise
     except Exception as e:
         logger.warning("supabase_storage_error", error=str(e)[:200])
-        # Continue without storage — metadata and embeddings still work
         file_path = f"local/{project_id}/v{next_version}/{filename}"
 
-    # Process: chunk, embed, version, and generate AI diff if previous content exists
-    file_record, is_new_version, diff_summary = await process_file_upload(
-        db=db,
+    # Chunk and embed into Qdrant
+    chunks = chunk_text(
+        content_text,
+        settings.file_chunk_size_tokens * 4,
+        settings.file_chunk_overlap_tokens * 4,
+    )
+    embedded_count = await embed_and_store_chunks(
         project_id=project_id,
+        file_id=file_id,
         filename=filename,
-        file_content=file_content,
-        file_path=file_path,
-        previous_content=previous_content,
-        existing=existing,
-        extracted_text=content_text,
+        chunks=chunks,
     )
 
-    # Extract facts from extracted text (non-blocking)
-    facts_extracted = 0
-    try:
-        facts = await extract_facts_from_file(filename, content_text)
-        for fact_data in facts:
-            await store_fact(
-                db=db,
-                project_id=project_id,
-                fact_type=fact_data["fact_type"],
-                key=fact_data["key"],
-                value=fact_data["value"],
-                source="file_upload",
-                confidence=fact_data["confidence"],
+    # AI diff summary for re-uploads
+    diff_summary: Optional[str] = None
+    if is_new_version:
+        if previous_content is not None:
+            diff_summary = await generate_diff_summary(previous_content, content_text, filename)
+        if not diff_summary:
+            diff_summary = (
+                f"Updated from version {existing_version} to {next_version}. "
+                f"File size: {size_bytes} bytes, {embedded_count} chunks embedded."
             )
-            facts_extracted += 1
-    except Exception as e:
-        logger.warning("file_fact_extraction_error", error=str(e)[:150])
 
-    await db.commit()
+    # Extract structured facts (non-blocking)
+    extracted_facts = await extract_facts_from_file(filename, content_text)
+
+    # Short DB Session 2: write ProjectFile + MemoryFact rows and commit immediately
+    facts_extracted = 0
+    async with factory() as db:
+        if existing_id is not None:
+            prev_res = await db.execute(
+                select(ProjectFile).where(ProjectFile.id == existing_id)
+            )
+            prev_row = prev_res.scalar_one_or_none()
+            if prev_row:
+                prev_row.is_current = False
+
+        file_record = ProjectFile(
+            id=file_id,
+            project_id=project_id,
+            filename=filename,
+            file_path=file_path,
+            mime_type=detected_mime,
+            size_bytes=size_bytes,
+            version=next_version,
+            parent_version_id=existing_id,
+            diff_summary=diff_summary,
+            chunk_count=embedded_count,
+            is_current=True,
+        )
+        db.add(file_record)
+
+        for fact_data in extracted_facts:
+            try:
+                await store_fact(
+                    db=db,
+                    project_id=project_id,
+                    fact_type=fact_data["fact_type"],
+                    key=fact_data["key"],
+                    value=fact_data["value"],
+                    source="file_upload",
+                    confidence=fact_data["confidence"],
+                )
+                facts_extracted += 1
+            except Exception as fact_err:
+                logger.warning("file_fact_store_error", error=str(fact_err)[:150])
+
+        await db.commit()
+        await db.refresh(file_record)
 
     logger.info(
         "file_uploaded",
