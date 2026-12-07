@@ -135,7 +135,7 @@ Hybrid Retrieval
 | Backend | Python 3.12, FastAPI, SQLAlchemy, Alembic, rank-bm25 |
 | Database | Supabase PostgreSQL (connection pooler) + Supabase Storage |
 | Vectors | Qdrant Cloud (3072-dim embeddings) |
-| AI | Gemini 3 Flash Preview (LLM), Gemini Embedding 001, Gemini Fact Extraction |
+| AI | Gemini 3.5 Flash-Lite (LLM) + Flash-Lite fallback, Gemini Embedding 001, Gemini Fact Extraction |
 | Auth | JWT (PyJWT + bcrypt) |
 | Deploy | Railway (backend), Vercel (frontend) |
 
@@ -149,7 +149,7 @@ Hybrid Retrieval
 Core AI assistant, authentication, project isolation, episodic + semantic memory, premium web application. **Deployed and live.**
 
 ### Phase 2 — Multi-Modal Ingestion ✅
-File upload & versioning, structured memory (fact extraction), hybrid search (BM25 + semantic + RRF), memory timeline UI, chat integration. **Complete — ready to deploy.**
+File upload & versioning, structured memory (fact extraction), hybrid search (BM25 + semantic + RRF), memory timeline UI, chat integration. **Deployed and live.**
 
 ### Phase 3 — Self-Healing Memory 🔜
 Conflict detection, contradiction resolution, memory staleness scoring, consolidation, knowledge-gap detection.

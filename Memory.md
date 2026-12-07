@@ -5,11 +5,11 @@ meaningful unit of work: what got finished, what's in progress right now,
 and what's next. Keep it honest — this is exactly the discipline MemoryOS
 itself is meant to enforce for its users, so it should not go stale.*
 
-**Last updated:** 2026-10-30
+**Last updated:** 2026-12-07
 
 ---
 
-## Current Status: ✅ Phase 2 — Multi-Modal Ingestion: Complete
+## Current Status: ✅ Phase 2 — Multi-Modal Ingestion: Deployed & Verified Live
 
 **Frontend:** https://memory-os-gamma.vercel.app
 **Backend:** https://memoryos-production-cf09.up.railway.app
@@ -121,33 +121,36 @@ itself is meant to enforce for its users, so it should not go stale.*
   - [x] `pages/ChatPage.tsx` — added 📎 file upload button in input bar, facts sidebar showing extracted knowledge, navigation links to Files/Timeline pages, updated memory stats with facts/files counts
   - [x] `App.tsx` — added routes: `/files/:projectId`, `/timeline/:projectId`
   - [x] `index.css` — added Phase 2 CSS: upload zone, timeline nodes, filter chips, fact cards, file version badges, responsive adjustments
-- [x] **Phase 2 Verification:**
-  - [x] TypeScript compilation (`tsc --noEmit`) — zero errors
-  - [x] Frontend build (`npm run build`) — passes
-  - [x] `.gitignore` audit — all secrets protected, no sensitive files tracked
+- [x] **Phase 2 Verification, Bug Fixes & Production Deploy (Dec 2026):**
+  - [x] Applied Alembic migration `b3e7f2a1c504` to Supabase (`memory_facts` + `project_files` tables live; added PgBouncer `statement_cache_size=0` to `alembic/env.py`)
+  - [x] Installed `rank-bm25==0.2.2` and `supabase==2.15.2` in local backend `venv`
+  - [x] Fixed `models.py` (`lazy="select"`) and `session.py` rollback cleanup so existing users with projects never crash on auth
+  - [x] Added backend schema validation (`UserRegister`, `UserUpdate`, `ChangePassword`): email DNS MX deliverability checks, password complexity rules, case-insensitive lookup
+  - [x] Fixed Qdrant file chunk point IDs (`uuid5` UUID strings instead of invalid `file_..._0`), `chunk_text` overlap guard, `semantic.py` `filename` payload propagation, and BM25 file chunk indexing + fallback when embeddings fail
+  - [x] Fixed Supabase Storage upload bug (skip eager `get_bucket`/`create_bucket` 409) with versioned storage paths (`{project_id}/v{version}/{filename}`) and real Gemini AI diff summaries between versions
+  - [x] Updated Gemini client to `gemini-3.5-flash-lite` primary + `gemini-flash-lite-latest` fast/fallback chain (avoids 20 RPD quota failure on `gemini-3-flash-preview` and 120s gRPC retry hangs)
+  - [x] Upgraded frontend: Download & Version History modal on `FilesPage.tsx`, Recent Sessions selector on `ChatPage.tsx`, `Phase 2` badge & modal error banners on `ProjectsPage.tsx`, clean error parsing & CSS import ordering
+  - [x] Removed public debug/DDL endpoints (`/health/users`, `/health/migrate-phase2`) and updated `/health` to `version: 0.2.0, phase: 2`
+  - [x] Added backend unit & API test suite (`memoryos/backend/tests/test_core_and_phase2.py`, 10/10 passing)
+  - [x] Frontend TypeScript + Vite build passing (`tsc -b && vite build`)
+  - [x] Live end-to-end API verification on Railway + Supabase + Qdrant passing (v1 upload, v2 re-upload + real AI diff, downloads of both versions, hybrid search chat recalling file content, fact extraction, timeline, stats)
+  - [x] `.gitignore` audit — all secrets protected, real `tests/` suite unignored
 
 ## 🔨 Currently Being Worked On
 
-- Nothing — Phase 2 code is complete. Ready for deployment.
+- Nothing — Phase 2 is deployed, tested, and stable on Railway + Vercel + Supabase + Qdrant. (Note: Automated Chrome DevTools check was blocked because Chrome remote debugging wasn't enabled; UI verification in live Chrome can be re-run anytime once enabled.)
 
 ## ⏭️ Next Up
 
-1. **Deploy Phase 2:**
-   - Run Alembic migration `alembic upgrade head` on Supabase (adds `memory_facts` + `project_files` tables)
-   - Install new backend dependencies: `pip install rank-bm25 supabase`
-   - Redeploy backend to Railway
-   - Redeploy frontend to Vercel
-   - Manual verification: test file upload, fact extraction, hybrid search, timeline
-2. **Phase 2 deferred items:**
-   - VS Code extension skeleton (deferred to Phase 2.5)
-   - CLI tool (`memoryos ask` / `push` / `status`) (deferred to Phase 2.5)
-3. Begin Phase 3 planning and implementation (Self-Healing Memory):
-   - Celery worker infrastructure
-   - Conflict detection and resolution
-   - Staleness TTL scoring
-   - Memory consolidation
-   - Gap detection
-   - Memory health dashboard
+1. **Choose next build milestone:**
+   - **Option A — Phase 2.5 (Deferred Interfaces):** VS Code extension skeleton (`vscode-extension/`) and CLI tool (`cli/` — `memoryos ask` / `push` / `status`)
+   - **Option B — Phase 3 (Self-Healing Memory):**
+     - Celery worker infrastructure (`worker.py` + Upstash Redis)
+     - Conflict resolver (`memory_conflicts` table + LLM judge)
+     - Staleness TTL scoring sweep (code 7d, decisions 30d, goals 90d)
+     - Memory consolidator (compress episodes >30 days into summaries)
+     - Gap detector (low-confidence retrieval prompts)
+     - Memory health dashboard (coverage score, freshness, conflict count)
 
 ## 🧭 Decisions Log (append-only — don't edit past entries, add new ones)
 
@@ -184,6 +187,12 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-10-30 | Phase 2: BM25 indexes built in-memory at query time (project memory is small enough; caching added later if needed) |
 | 2026-10-30 | Phase 2: Fact extraction runs non-blocking after response is sent (same pattern as embedding storage) |
 | 2026-10-30 | Phase 2: Short-lived DB sessions strictly enforced around each operation to avoid Supabase connection drops during slow Gemini calls |
+| 2026-11-19 | Excluded `/auth/login` and `/auth/register` from global Axios 401 redirect interceptor; added client-side validation & specific login error messages |
+| 2026-11-27 | Changed SQLAlchemy relationship loading on User/Project from `lazy="selectin"` to `lazy="select"` so auth queries stay isolated from unmigrated child tables |
+| 2026-12-07 | Applied Alembic migration `b3e7f2a1c504` to production Supabase; disabled asyncpg statement cache in `alembic/env.py` for PgBouncer compatibility |
+| 2026-12-07 | Fixed Qdrant file point IDs (`uuid5`), `chunk_text` overlap guard, Supabase Storage versioned uploads (`{project_id}/v{n}/{filename}`) + real AI diff summaries, and removed public `/health/users` & `/health/migrate-phase2` endpoints |
+| 2026-12-07 | Switched primary LLM to `gemini-3.5-flash-lite` with `gemini-flash-lite-latest` fast/fallback chain after hitting `gemini-3-flash-preview` 20 RPD free-tier quota |
+| 2026-12-07 | Added backend `unittest` suite (`tests/test_core_and_phase2.py`), backend email DNS/password validation, and UI Version History/Download + Session sidebar controls |
 
 ## 📝 How to Update This File
 
