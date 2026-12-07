@@ -188,5 +188,34 @@ class TestAuthAndHealthEndpoints(unittest.TestCase):
         self.assertEqual(r_db.json()["detail"]["error"]["details"], {})
 
 
+class TestGeminiFallback(unittest.IsolatedAsyncioTestCase):
+    """Verify fast fallback when primary Gemini model hits ResourceExhausted."""
+
+    async def test_generate_response_falls_back_on_quota(self):
+        from google.api_core import exceptions as google_exceptions
+        from app.llm import gemini_client
+
+        gemini_client._configured = True
+        calls = []
+
+        def fake_model(model_name, **kwargs):
+            m = MagicMock()
+            def fake_generate(prompt, **req_kwargs):
+                calls.append(model_name)
+                if len(calls) == 1:
+                    raise google_exceptions.ResourceExhausted("quota exceeded")
+                resp = MagicMock()
+                resp.text = "Fallback OK"
+                return resp
+            m.generate_content = fake_generate
+            return m
+
+        with patch("app.llm.gemini_client.genai.GenerativeModel", side_effect=fake_model):
+            out = await gemini_client.generate_response("Hello")
+
+        self.assertEqual(out, "Fallback OK")
+        self.assertEqual(len(calls), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

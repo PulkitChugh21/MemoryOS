@@ -1,7 +1,7 @@
 """
 MemoryOS Backend — Gemini API Client
-Wrapper for Gemini LLM with retry + exponential backoff (Rules.md §3).
-Currently uses gemini-3-flash-preview.
+Wrapper for Gemini LLM with fast-fail quota handling and automatic model fallback.
+Currently uses gemini-3.5-flash-lite (primary) with gemini-flash-lite-latest fallback.
 """
 
 import asyncio
@@ -9,6 +9,7 @@ from typing import AsyncGenerator, Optional
 
 import google.generativeai as genai
 from google.api_core import exceptions as google_exceptions
+from google.api_core.retry import Retry
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -16,6 +17,9 @@ from app.core.logging import get_logger
 logger = get_logger("llm.gemini")
 
 _configured = False
+
+# Disable long gRPC 429 retry loops so quota errors fail fast and fall back cleanly
+_NO_LONG_RETRY = Retry(maximum=0.0, deadline=30.0)
 
 
 def _ensure_configured():
@@ -28,141 +32,161 @@ def _ensure_configured():
         logger.info("gemini_api_configured")
 
 
+def _candidate_models(preferred_model: Optional[str] = None) -> list[str]:
+    """Build ordered, deduplicated list of candidate Gemini models."""
+    settings = get_settings()
+    ordered = []
+    for name in [preferred_model or settings.llm_model, *settings.llm_fallback_models]:
+        if name and name not in ordered:
+            ordered.append(name)
+    return ordered
+
+
+def _is_retryable_or_quota(exc: Exception) -> bool:
+    """Return True if an error warrants trying another model or transient retry."""
+    if isinstance(exc, google_exceptions.ResourceExhausted):
+        return True
+    err = str(exc).lower()
+    return any(k in err for k in ["429", "quota", "not found", "404", "503", "overloaded", "deadline", "timeout"])
+
+
 async def generate_response(
     prompt: str,
     system_instruction: Optional[str] = None,
-    max_retries: int = 3,
+    max_retries: int = 2,
+    model_name: Optional[str] = None,
+    max_output_tokens: Optional[int] = None,
+    temperature: Optional[float] = None,
 ) -> str:
     """
     Generate a complete response from Gemini.
-    Retries with exponential backoff on transient failures (Rules.md §3).
-    Fails fast on quota exhaustion to avoid multi-minute hangs.
-
-    Args:
-        prompt: The full prompt including context and user message.
-        system_instruction: Optional system-level instruction.
-        max_retries: Max retry attempts (default 3 per Rules.md).
-
-    Returns:
-        The generated text response.
+    Tries primary model, falling back across configured Flash models on quota/transient errors.
     """
     _ensure_configured()
     settings = get_settings()
+    candidates = _candidate_models(model_name)
+    last_error: Optional[Exception] = None
 
-    model = genai.GenerativeModel(
-        model_name=settings.llm_model,
-        system_instruction=system_instruction,
-        generation_config=genai.types.GenerationConfig(
-            max_output_tokens=settings.llm_max_output_tokens,
-            temperature=settings.llm_temperature,
-        ),
+    for idx, candidate in enumerate(candidates):
+        model = genai.GenerativeModel(
+            model_name=candidate,
+            system_instruction=system_instruction,
+            generation_config=genai.types.GenerationConfig(
+                max_output_tokens=max_output_tokens or settings.llm_max_output_tokens,
+                temperature=settings.llm_temperature if temperature is None else temperature,
+            ),
+        )
+
+        for attempt in range(max_retries):
+            try:
+                response = await asyncio.to_thread(
+                    model.generate_content,
+                    prompt,
+                    request_options={"timeout": 30, "retry": _NO_LONG_RETRY},
+                )
+                if idx > 0:
+                    logger.info("gemini_fallback_succeeded", model=candidate)
+                return response.text
+
+            except google_exceptions.ResourceExhausted as e:
+                logger.warning("gemini_model_quota_exhausted", model=candidate, error=str(e)[:120])
+                last_error = e
+                break  # Try next fallback model immediately
+
+            except Exception as e:
+                last_error = e
+                err_lower = str(e).lower()
+                is_transient = any(k in err_lower for k in ["rate limit", "timeout", "503", "overloaded", "deadline"])
+                if is_transient and attempt < max_retries - 1:
+                    wait_time = 2 ** attempt
+                    logger.warning("gemini_retry", model=candidate, attempt=attempt + 1, wait_seconds=wait_time)
+                    await asyncio.sleep(wait_time)
+                else:
+                    logger.warning("gemini_model_failed", model=candidate, error=str(e)[:150])
+                    if _is_retryable_or_quota(e):
+                        break  # Try next fallback model
+                    raise
+
+    if isinstance(last_error, google_exceptions.ResourceExhausted):
+        raise RuntimeError(
+            "Gemini API quota exhausted across configured models. Please wait a minute and try again."
+        ) from last_error
+    if last_error:
+        raise last_error
+    raise RuntimeError("No Gemini models available.")
+
+
+async def generate_fast_response(
+    prompt: str,
+    max_output_tokens: int = 1024,
+    temperature: float = 0.1,
+) -> str:
+    """Fast-tier Gemini helper for background extraction and diff summaries."""
+    settings = get_settings()
+    return await generate_response(
+        prompt=prompt,
+        max_retries=1,
+        model_name=settings.llm_fast_model,
+        max_output_tokens=max_output_tokens,
+        temperature=temperature,
     )
-
-    for attempt in range(max_retries):
-        try:
-            response = await asyncio.to_thread(
-                model.generate_content,
-                prompt,
-                request_options={"timeout": 60},
-            )
-            return response.text
-
-        except google_exceptions.ResourceExhausted as e:
-            # Quota exhausted — fail fast, don't retry
-            logger.error("gemini_quota_exhausted", error=str(e)[:150])
-            raise RuntimeError(
-                "Gemini API quota exhausted. Please wait or check your plan at https://ai.google.dev/gemini-api/docs/rate-limits"
-            ) from e
-
-        except Exception as e:
-            error_str = str(e).lower()
-            is_transient = any(
-                keyword in error_str
-                for keyword in ["rate limit", "timeout", "503", "overloaded"]
-            )
-
-            if is_transient and attempt < max_retries - 1:
-                wait_time = 2 ** attempt  # 1s, 2s, 4s
-                logger.warning(
-                    "gemini_retry",
-                    attempt=attempt + 1,
-                    max_retries=max_retries,
-                    wait_seconds=wait_time,
-                    error=str(e)[:150],
-                )
-                await asyncio.sleep(wait_time)
-            else:
-                logger.error(
-                    "gemini_failed",
-                    attempt=attempt + 1,
-                    error=str(e)[:150],
-                )
-                raise
 
 
 async def generate_response_stream(
     prompt: str,
     system_instruction: Optional[str] = None,
-    max_retries: int = 3,
+    max_retries: int = 2,
 ) -> AsyncGenerator[str, None]:
     """
-    Stream a response from Gemini chunk by chunk.
+    Stream a response from Gemini chunk by chunk with fallback on quota errors.
     Used for SSE streaming in the chat endpoint.
-    Retries with exponential backoff on transient failures.
     """
     _ensure_configured()
     settings = get_settings()
+    candidates = _candidate_models()
+    last_error: Optional[Exception] = None
 
-    model = genai.GenerativeModel(
-        model_name=settings.llm_model,
-        system_instruction=system_instruction,
-        generation_config=genai.types.GenerationConfig(
-            max_output_tokens=settings.llm_max_output_tokens,
-            temperature=settings.llm_temperature,
-        ),
-    )
+    for candidate in candidates:
+        model = genai.GenerativeModel(
+            model_name=candidate,
+            system_instruction=system_instruction,
+            generation_config=genai.types.GenerationConfig(
+                max_output_tokens=settings.llm_max_output_tokens,
+                temperature=settings.llm_temperature,
+            ),
+        )
 
-    for attempt in range(max_retries):
-        try:
-            response = await asyncio.to_thread(
-                model.generate_content,
-                prompt,
-                stream=True,
-                request_options={"timeout": 60},
-            )
-
-            for chunk in response:
-                if chunk.text:
-                    yield chunk.text
-
-            return  # Success — exit retry loop
-
-        except google_exceptions.ResourceExhausted as e:
-            logger.error("gemini_stream_quota_exhausted", error=str(e)[:150])
-            raise RuntimeError(
-                "Gemini API quota exhausted. Please wait or check your plan."
-            ) from e
-
-        except Exception as e:
-            error_str = str(e).lower()
-            is_transient = any(
-                keyword in error_str
-                for keyword in ["rate limit", "timeout", "503", "overloaded"]
-            )
-
-            if is_transient and attempt < max_retries - 1:
-                wait_time = 2 ** attempt
-                logger.warning(
-                    "gemini_stream_retry",
-                    attempt=attempt + 1,
-                    wait_seconds=wait_time,
-                    error=str(e)[:150],
+        for attempt in range(max_retries):
+            try:
+                response = await asyncio.to_thread(
+                    model.generate_content,
+                    prompt,
+                    stream=True,
+                    request_options={"timeout": 30, "retry": _NO_LONG_RETRY},
                 )
-                await asyncio.sleep(wait_time)
-            else:
-                logger.error(
-                    "gemini_stream_failed",
-                    attempt=attempt + 1,
-                    error=str(e)[:150],
-                )
-                raise
+                for chunk in response:
+                    if chunk.text:
+                        yield chunk.text
+                return
+
+            except google_exceptions.ResourceExhausted as e:
+                logger.warning("gemini_stream_quota_exhausted", model=candidate, error=str(e)[:120])
+                last_error = e
+                break
+
+            except Exception as e:
+                last_error = e
+                err_lower = str(e).lower()
+                is_transient = any(k in err_lower for k in ["rate limit", "timeout", "503", "overloaded", "deadline"])
+                if is_transient and attempt < max_retries - 1:
+                    await asyncio.sleep(2 ** attempt)
+                else:
+                    logger.warning("gemini_stream_model_failed", model=candidate, error=str(e)[:150])
+                    if _is_retryable_or_quota(e):
+                        break
+                    raise
+
+    if isinstance(last_error, google_exceptions.ResourceExhausted):
+        raise RuntimeError("Gemini API quota exhausted. Please try again in a minute.") from last_error
+    if last_error:
+        raise last_error

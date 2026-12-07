@@ -62,7 +62,12 @@ class Settings(BaseSettings):
     embedding_dimension: int = 3072
 
     # --- LLM Config ---
-    llm_model: str = "gemini-3-flash-preview"
+    llm_model: str = "gemini-3.5-flash-lite"
+    llm_fast_model: str = "gemini-flash-lite-latest"
+    llm_fallback_models: list[str] = [
+        "gemini-flash-lite-latest",
+        "gemini-3-flash-preview",
+    ]
     llm_max_output_tokens: int = 4096
     llm_temperature: float = 0.7
 

@@ -278,12 +278,17 @@ async def chat(
             project_id=str(project_id),
             error=str(e)[:200],
         )
+        is_quota = "quota" in str(e).lower()
         raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS if is_quota else status.HTTP_502_BAD_GATEWAY,
             detail={
                 "error": {
-                    "code": "LLM_ERROR",
-                    "message": "Failed to generate a response. Please try again.",
+                    "code": "RATE_LIMITED" if is_quota else "LLM_ERROR",
+                    "message": (
+                        "AI rate limit temporarily reached. Please wait a moment and try again."
+                        if is_quota
+                        else "Failed to generate a response. Please try again."
+                    ),
                     "details": {},
                 }
             },

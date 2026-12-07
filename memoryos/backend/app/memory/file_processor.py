@@ -170,14 +170,9 @@ async def generate_diff_summary(
 ) -> Optional[str]:
     """
     Generate an LLM-powered diff summary between two file versions.
-    Returns a human-readable summary of changes.
+    Uses fast-tier Gemini with fallback. Returns None on failure so caller falls back cleanly.
     """
-    import asyncio
-    import google.generativeai as genai
-    from app.core.config import get_settings
-
-    settings = get_settings()
-    genai.configure(api_key=settings.gemini_api_key)
+    from app.llm.gemini_client import generate_fast_response
 
     prompt = f"""Compare these two versions of the file "{filename}" and provide a brief summary of what changed.
 
@@ -190,19 +185,12 @@ async def generate_diff_summary(
 Provide a concise 2-3 sentence summary of the key differences. Focus on what was added, removed, or modified."""
 
     try:
-        model = genai.GenerativeModel(
-            model_name=settings.llm_model,
-            generation_config=genai.types.GenerationConfig(
-                max_output_tokens=256,
-                temperature=0.2,
-            ),
+        text = await generate_fast_response(
+            prompt=prompt,
+            max_output_tokens=256,
+            temperature=0.2,
         )
-        response = await asyncio.to_thread(
-            model.generate_content,
-            prompt,
-            request_options={"timeout": 30},
-        )
-        return response.text.strip()
+        return text.strip()
     except Exception as e:
         logger.warning("diff_summary_failed", filename=filename, error=str(e)[:150])
         return None

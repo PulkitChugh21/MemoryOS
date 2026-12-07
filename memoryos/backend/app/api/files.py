@@ -86,32 +86,32 @@ async def upload_file(
         settings = get_settings()
         from supabase import create_client
         supabase_client = create_client(settings.supabase_url, settings.supabase_service_key)
-
-        # Ensure bucket exists
-        try:
-            supabase_client.storage.get_bucket(settings.supabase_storage_bucket)
-        except Exception:
-            supabase_client.storage.create_bucket(
-                settings.supabase_storage_bucket,
-                options={"public": False},
-            )
+        bucket = supabase_client.storage.from_(settings.supabase_storage_bucket)
 
         # Fetch previous content before writing new version (if re-upload)
         if existing and existing.file_path and not existing.file_path.startswith("local/"):
             try:
-                old_bytes = supabase_client.storage.from_(settings.supabase_storage_bucket).download(
-                    existing.file_path
-                )
+                old_bytes = bucket.download(existing.file_path)
                 previous_content = old_bytes.decode("utf-8", errors="replace")
             except Exception as prev_err:
                 logger.warning("previous_version_download_failed", error=str(prev_err)[:150])
 
-        # Upload to versioned path so every version stays downloadable
-        supabase_client.storage.from_(settings.supabase_storage_bucket).upload(
-            path=file_path,
-            file=file_content,
-            file_options={"content-type": file.content_type or "text/plain", "upsert": "true"},
-        )
+        # Upload directly; create bucket only if missing (avoids false 409 from get_bucket/create_bucket)
+        upload_opts = {"content-type": file.content_type or "text/plain", "upsert": "true"}
+        try:
+            bucket.upload(path=file_path, file=file_content, file_options=upload_opts)
+        except Exception as upload_err:
+            if "not found" in str(upload_err).lower():
+                try:
+                    supabase_client.storage.create_bucket(
+                        settings.supabase_storage_bucket,
+                        options={"public": False},
+                    )
+                except Exception:
+                    pass  # Already exists / race
+                bucket.upload(path=file_path, file=file_content, file_options=upload_opts)
+            else:
+                raise
     except Exception as e:
         logger.warning("supabase_storage_error", error=str(e)[:200])
         # Continue without storage — metadata and embeddings still work
