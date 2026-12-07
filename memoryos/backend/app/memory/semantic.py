@@ -4,6 +4,7 @@ Qdrant vector store read/write for embedding-based retrieval.
 Collection per project: project_{project_id}_memories (Architecture.md §5).
 """
 
+import asyncio
 import uuid
 from typing import Optional
 
@@ -54,7 +55,7 @@ async def ensure_collection(project_id: uuid.UUID) -> str:
     need_create = False
 
     try:
-        info = client.get_collection(collection)
+        info = await asyncio.to_thread(client.get_collection, collection)
         # Check if vector dimension matches current embedding model
         existing_dim = info.config.params.vectors.size
         if existing_dim != settings.embedding_dimension:
@@ -64,7 +65,7 @@ async def ensure_collection(project_id: uuid.UUID) -> str:
                 existing=existing_dim,
                 expected=settings.embedding_dimension,
             )
-            client.delete_collection(collection)
+            await asyncio.to_thread(client.delete_collection, collection)
             need_create = True
         else:
             logger.debug("collection_exists", collection=collection)
@@ -72,7 +73,8 @@ async def ensure_collection(project_id: uuid.UUID) -> str:
         need_create = True
 
     if need_create:
-        client.create_collection(
+        await asyncio.to_thread(
+            client.create_collection,
             collection_name=collection,
             vectors_config=qdrant_models.VectorParams(
                 size=settings.embedding_dimension,
@@ -81,12 +83,14 @@ async def ensure_collection(project_id: uuid.UUID) -> str:
         )
 
         # Create payload indexes for efficient filtering
-        client.create_payload_index(
+        await asyncio.to_thread(
+            client.create_payload_index,
             collection_name=collection,
             field_name="source_type",
             field_schema=qdrant_models.PayloadSchemaType.KEYWORD,
         )
-        client.create_payload_index(
+        await asyncio.to_thread(
+            client.create_payload_index,
             collection_name=collection,
             field_name="created_at",
             field_schema=qdrant_models.PayloadSchemaType.FLOAT,
@@ -119,7 +123,8 @@ async def upsert_embedding(
     client = get_qdrant_client()
     collection = await ensure_collection(project_id)
 
-    client.upsert(
+    await asyncio.to_thread(
+        client.upsert,
         collection_name=collection,
         points=[
             qdrant_models.PointStruct(
@@ -154,7 +159,8 @@ async def search_similar(
     collection = _collection_name(project_id)
 
     try:
-        results = client.search(
+        results = await asyncio.to_thread(
+            client.search,
             collection_name=collection,
             query_vector=query_vector,
             limit=top_k,
@@ -194,7 +200,8 @@ async def scroll_file_chunks(
     collection = _collection_name(project_id)
 
     try:
-        points, _ = client.scroll(
+        points, _ = await asyncio.to_thread(
+            client.scroll,
             collection_name=collection,
             scroll_filter=qdrant_models.Filter(
                 must=[
@@ -231,7 +238,7 @@ async def delete_collection(project_id: uuid.UUID) -> None:
     collection = _collection_name(project_id)
 
     try:
-        client.delete_collection(collection)
+        await asyncio.to_thread(client.delete_collection, collection)
         logger.info("collection_deleted", collection=collection)
     except Exception as e:
         logger.warning("collection_delete_failed", collection=collection, error=str(e))
@@ -243,7 +250,7 @@ async def get_collection_info(project_id: uuid.UUID) -> Optional[dict]:
     collection = _collection_name(project_id)
 
     try:
-        info = client.get_collection(collection)
+        info = await asyncio.to_thread(client.get_collection, collection)
         return {
             "name": collection,
             "vectors_count": info.vectors_count,

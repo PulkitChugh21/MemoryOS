@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 
@@ -16,24 +17,36 @@ _engine = None
 _session_factory = None
 
 
+def is_external_pooler(database_url: str) -> bool:
+    """Return True when connecting through Supabase Supavisor/PgBouncer pooler."""
+    return "pooler.supabase.com" in database_url or ":6543" in database_url
+
+
 def get_engine():
     """Get or create the async SQLAlchemy engine."""
     global _engine
     if _engine is None:
         settings = get_settings()
+        use_null_pool = is_external_pooler(settings.database_url)
+        pool_kwargs = (
+            {"poolclass": NullPool}
+            if use_null_pool
+            else {
+                "pool_size": 5,
+                "max_overflow": 10,
+                "pool_pre_ping": True,
+                "pool_recycle": 300,
+            }
+        )
         _engine = create_async_engine(
             settings.database_url,
             echo=settings.app_debug,
-            pool_size=5,
-            max_overflow=10,
-            pool_pre_ping=True,  # Check connection health before use
-            pool_recycle=300,    # Recycle connections every 5 min (Supabase drops idle)
-            # PgBouncer (Supabase connection pooler) does not support prepared
-            # statements. Disable asyncpg's statement cache to avoid
-            # "DuplicatePreparedStatementError" on transaction-mode poolers.
+            **pool_kwargs,
+            # PgBouncer / Supavisor does not support asyncpg prepared statement caching.
             connect_args={
                 "statement_cache_size": 0,
                 "prepared_statement_cache_size": 0,
+                "timeout": 15,
             },
         )
     return _engine

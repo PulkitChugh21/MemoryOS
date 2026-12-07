@@ -195,6 +195,7 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-07 | Switched primary LLM to `gemini-3.5-flash-lite` with `gemini-flash-lite-latest` fast/fallback chain after hitting `gemini-3-flash-preview` 20 RPD free-tier quota |
 | 2026-12-07 | Added backend `unittest` suite (`tests/test_core_and_phase2.py`), backend email DNS/password validation, and UI Version History/Download + Session sidebar controls |
 | 2026-12-07 | Added `.pdf` (`pypdf`) and `.docx` (`python-docx`) parsing, table extraction, v1→v2 diff extraction, and `GET /files/supported-types` endpoint (still \$0/month OSS stack) |
+| 2026-12-07 | Switched external Supabase pooler connections to SQLAlchemy `NullPool`, refactored `files.py` uploads to short-lived DB sessions, and wrapped sync Qdrant SDK calls in `asyncio.to_thread` to prevent PgBouncer socket drops & loop blocking |
 
 ## 📝 How to Update This File
 

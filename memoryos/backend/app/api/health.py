@@ -78,13 +78,19 @@ async def health_debug():
     results["cors_origins"] = settings.cors_origins_list
     results["cors_env_raw"] = os.environ.get("CORS_ORIGINS", "NOT_SET")
 
-    # DB URL (masked)
+    # DB URL (masked) + pool mode
+    from app.db.session import is_external_pooler
     db_url = settings.database_url
     if "@" in db_url:
-        masked = db_url.split("@")[0][:20] + "...@" + db_url.split("@")[1][:30] + "..."
+        host_part = db_url.split("@")[1]
+        masked = db_url.split("@")[0][:20] + "...@" + host_part[:30] + "..."
+        port_part = host_part.split("/")[0].split(":")[-1] if ":" in host_part.split("/")[0] else "default"
     else:
         masked = "invalid_format"
+        port_part = "unknown"
     results["database_url_masked"] = masked
+    results["database_port"] = port_part
+    results["database_pool_mode"] = "null_pool" if is_external_pooler(db_url) else "queue_pool"
 
     return results
 

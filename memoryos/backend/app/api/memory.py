@@ -218,7 +218,6 @@ async def get_memory_stats(
     await _get_user_project(db, project_id, user_id)
 
     episode_count = await count_episodes(db, project_id)
-    vector_info = await get_collection_info(project_id)
     _, session_count = await list_sessions(db, project_id, limit=0)
     fact_count = await count_facts(db, project_id)
 
@@ -230,6 +229,7 @@ async def get_memory_stats(
         )
     )
     file_count = file_result.scalar() or 0
+    vector_info = await get_collection_info(project_id)
 
     return {
         "project_id": str(project_id),
