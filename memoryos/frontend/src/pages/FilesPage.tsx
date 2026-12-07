@@ -6,6 +6,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { projectsApi, filesApi } from '../api/client';
 
 interface FileItem {
@@ -76,10 +77,8 @@ const DEFAULT_SUPPORTED_CATEGORIES: Record<string, string[]> = {
 export default function FilesPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  const [project, setProject] = useState<any>(null);
-  const [files, setFiles] = useState<FileItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState('');
@@ -90,38 +89,53 @@ export default function FilesPage() {
   const [versions, setVersions] = useState<FileVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [showSupported, setShowSupported] = useState(false);
-  const [supportedCategories, setSupportedCategories] = useState<Record<string, string[]>>(DEFAULT_SUPPORTED_CATEGORIES);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const { data: project, isError: projectError } = useQuery<any>({
+    queryKey: ['project', projectId],
+    queryFn: async () => (await projectsApi.get(projectId!)).data,
+    enabled: Boolean(projectId),
+    initialData: () => {
+      if (!projectId) return undefined;
+      return (
+        queryClient.getQueryData(['project', projectId]) ||
+        (queryClient.getQueryData(['workspace', projectId]) as any)?.project
+      );
+    },
+  });
+
+  const { data: files = [], isLoading, isError: filesError } = useQuery<FileItem[]>({
+    queryKey: ['files', projectId],
+    queryFn: async () => (await filesApi.list(projectId!)).data.files || [],
+    enabled: Boolean(projectId),
+  });
+
+  const { data: supportedCategories = DEFAULT_SUPPORTED_CATEGORIES } = useQuery<Record<string, string[]>>({
+    queryKey: ['supported-types'],
+    queryFn: async () => {
+      try {
+        const res = await filesApi.supportedTypes();
+        return res.data?.categories || DEFAULT_SUPPORTED_CATEGORIES;
+      } catch {
+        return DEFAULT_SUPPORTED_CATEGORIES;
+      }
+    },
+    staleTime: Infinity,
+    initialData: DEFAULT_SUPPORTED_CATEGORIES,
+  });
+
   useEffect(() => {
-    if (projectId) { loadProject(); loadFiles(); }
-    filesApi.supportedTypes()
-      .then((res) => {
-        if (res.data?.categories) setSupportedCategories(res.data.categories);
-      })
-      .catch(() => { /* keep defaults */ });
-  }, [projectId]);
+    if (projectError) navigate('/projects');
+  }, [projectError, navigate]);
 
-  const loadProject = async () => {
-    try { const { data } = await projectsApi.get(projectId!); setProject(data); }
-    catch { navigate('/projects'); }
-  };
-
-  const loadFiles = async () => {
-    setIsLoading(true);
-    try {
-      const { data } = await filesApi.list(projectId!);
-      setFiles(data.files || []);
-    } catch (e: any) {
-      setError('Failed to load files');
-    }
-    setIsLoading(false);
-  };
+  useEffect(() => {
+    if (filesError) setError('Failed to load files');
+  }, [filesError]);
 
   const handleUpload = async (file: File) => {
     setIsUploading(true);
-    setUploadProgress(`Uploading ${file.name}...`);
+    setUploadProgress(`Uploading & indexing ${file.name}...`);
     setUploadResult(null);
     setError('');
 
@@ -129,7 +143,14 @@ export default function FilesPage() {
       const { data } = await filesApi.upload(projectId!, file);
       setUploadResult(data);
       setUploadProgress('');
-      loadFiles();
+      queryClient.setQueryData<FileItem[]>(['files', projectId], (prev = []) => [
+        data.file,
+        ...prev.filter((f) => f.filename !== data.file.filename),
+      ]);
+      queryClient.invalidateQueries({ queryKey: ['files', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['file-versions', projectId] });
     } catch (e: any) {
       const msg =
         e.response?.data?.detail?.error?.message ||
@@ -162,12 +183,21 @@ export default function FilesPage() {
 
   const handleViewVersions = async (file: FileItem) => {
     setVersionsTarget(file);
-    setLoadingVersions(true);
+    const cached = queryClient.getQueryData<FileVersion[]>(['file-versions', projectId, file.id]);
+    if (cached) {
+      setVersions(cached);
+      setLoadingVersions(false);
+    } else {
+      setLoadingVersions(true);
+    }
     try {
-      const { data } = await filesApi.versions(projectId!, file.id);
-      setVersions(data || []);
+      const data = await queryClient.fetchQuery<FileVersion[]>({
+        queryKey: ['file-versions', projectId, file.id],
+        queryFn: async () => (await filesApi.versions(projectId!, file.id)).data || [],
+      });
+      setVersions(data);
     } catch {
-      setVersions([]);
+      if (!cached) setVersions([]);
       setError('Failed to load version history');
     } finally {
       setLoadingVersions(false);
@@ -178,7 +208,12 @@ export default function FilesPage() {
     try {
       await filesApi.delete(projectId!, fileId);
       setDeleteConfirm(null);
-      loadFiles();
+      queryClient.setQueryData<FileItem[]>(['files', projectId], (prev = []) =>
+        prev.filter((f) => f.id !== fileId)
+      );
+      queryClient.invalidateQueries({ queryKey: ['files', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
     } catch {
       setError('Failed to delete file');
     }

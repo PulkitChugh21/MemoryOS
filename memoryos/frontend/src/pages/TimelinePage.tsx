@@ -4,8 +4,9 @@
  * Follows the Synaptic Recall design system.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { projectsApi, memoryApi } from '../api/client';
 
 interface TimelineEvent {
@@ -49,38 +50,59 @@ function formatTimestamp(iso: string): string {
 export default function TimelinePage() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  const [project, setProject] = useState<any>(null);
-  const [events, setEvents] = useState<TimelineEvent[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (projectId) { loadProject(); }
-  }, [projectId]);
+  const { data: project, isError: projectError } = useQuery<any>({
+    queryKey: ['project', projectId],
+    queryFn: async () => (await projectsApi.get(projectId!)).data,
+    enabled: Boolean(projectId),
+    initialData: () => {
+      if (!projectId) return undefined;
+      return (
+        queryClient.getQueryData(['project', projectId]) ||
+        (queryClient.getQueryData(['workspace', projectId]) as any)?.project
+      );
+    },
+  });
 
-  useEffect(() => {
-    if (projectId) loadTimeline();
-  }, [projectId, filter]);
+  const { data: allEvents = [], isLoading: loadingAll } = useQuery<TimelineEvent[]>({
+    queryKey: ['timeline', projectId, ''],
+    queryFn: async () => {
+      const { data } = await memoryApi.timeline(projectId!, { limit: 100 });
+      return data.events || [];
+    },
+    enabled: Boolean(projectId),
+  });
 
-  const loadProject = async () => {
-    try { const { data } = await projectsApi.get(projectId!); setProject(data); }
-    catch { navigate('/projects'); }
-  };
+  // Only query backend separately when 'All' hit the 100-item ceiling; otherwise filter locally in 0ms
+  const needsRemoteFilter = Boolean(projectId && filter !== '' && allEvents.length >= 100);
+  const { data: filteredRemoteEvents, isFetching: loadingFiltered } = useQuery<TimelineEvent[]>({
+    queryKey: ['timeline', projectId, filter],
+    queryFn: async () => {
+      const { data } = await memoryApi.timeline(projectId!, { limit: 100, event_type: filter });
+      return data.events || [];
+    },
+    enabled: needsRemoteFilter,
+    placeholderData: keepPreviousData,
+  });
 
-  const loadTimeline = async () => {
-    setIsLoading(true);
-    try {
-      const params: Record<string, any> = { limit: 100 };
-      if (filter) params.event_type = filter;
-      const { data } = await memoryApi.timeline(projectId!, params);
-      setEvents(data.events || []);
-    } catch {
-      setEvents([]);
+  const events = useMemo(() => {
+    if (!filter) return allEvents;
+    if (needsRemoteFilter && filteredRemoteEvents) return filteredRemoteEvents;
+    if (filter === 'file_upload') {
+      return allEvents.filter((e) => e.event_type === 'file_upload' || e.event_type === 'file_update');
     }
-    setIsLoading(false);
-  };
+    return allEvents.filter((e) => e.event_type === filter);
+  }, [allEvents, filter, needsRemoteFilter, filteredRemoteEvents]);
+
+  const isLoading = loadingAll || (needsRemoteFilter && !filteredRemoteEvents && loadingFiltered);
+
+  useEffect(() => {
+    if (projectError) navigate('/projects');
+  }, [projectError, navigate]);
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--color-ink)' }}>

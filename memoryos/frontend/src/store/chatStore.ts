@@ -15,16 +15,25 @@ interface ChatMessage {
   isStreaming?: boolean;
 }
 
+interface ProjectChatCache {
+  messages: ChatMessage[];
+  sessionId: string | null;
+}
+
 interface ChatState {
+  activeProjectId: string | null;
+  byProject: Record<string, ProjectChatCache>;
   messages: ChatMessage[];
   sessionId: string | null;
   isLoading: boolean;
   error: string | null;
+  switchProject: (projectId: string) => void;
   sendMessage: (projectId: string, message: string) => Promise<void>;
   sendMessageStream: (projectId: string, message: string) => Promise<void>;
   clearChat: () => void;
   setSessionId: (id: string | null) => void;
   loadSession: (messages: ChatMessage[]) => void;
+  resetAll: () => void;
 }
 
 /** Retry wrapper: tries up to maxRetries times with exponential backoff */
@@ -53,10 +62,34 @@ async function withRetry<T>(
 }
 
 export const useChatStore = create<ChatState>((set, get) => ({
+  activeProjectId: null,
+  byProject: {},
   messages: [],
   sessionId: null,
   isLoading: false,
   error: null,
+
+  switchProject: (projectId) => {
+    const state = get();
+    if (state.activeProjectId === projectId) return;
+
+    const updatedByProject = { ...state.byProject };
+    if (state.activeProjectId) {
+      updatedByProject[state.activeProjectId] = {
+        messages: state.messages,
+        sessionId: state.sessionId,
+      };
+    }
+
+    const restored = updatedByProject[projectId] || { messages: [], sessionId: null };
+    set({
+      activeProjectId: projectId,
+      byProject: updatedByProject,
+      messages: restored.messages,
+      sessionId: restored.sessionId,
+      error: null,
+    });
+  },
 
   sendMessage: async (projectId, message) => {
     const userMsg: ChatMessage = {
@@ -66,11 +99,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
       timestamp: new Date().toISOString(),
     };
 
-    set((state) => ({
-      messages: [...state.messages, userMsg],
-      isLoading: true,
-      error: null,
-    }));
+    set((state) => {
+      const nextMessages = [...state.messages, userMsg];
+      return {
+        messages: nextMessages,
+        byProject: {
+          ...state.byProject,
+          [projectId]: { messages: nextMessages, sessionId: state.sessionId },
+        },
+        isLoading: true,
+        error: null,
+      };
+    });
 
     try {
       const { data } = await withRetry(() =>
@@ -88,11 +128,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
         timestamp: new Date().toISOString(),
       };
 
-      set((state) => ({
-        messages: [...state.messages, assistantMsg],
-        sessionId: data.session_id,
-        isLoading: false,
-      }));
+      set((state) => {
+        const nextMessages = [...state.messages, assistantMsg];
+        return {
+          messages: nextMessages,
+          sessionId: data.session_id,
+          byProject: {
+            ...state.byProject,
+            [projectId]: { messages: nextMessages, sessionId: data.session_id },
+          },
+          isLoading: false,
+        };
+      });
     } catch (err: any) {
       const errorMsg =
         err.response?.data?.detail?.error?.message ||
@@ -182,7 +229,37 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  clearChat: () => set({ messages: [], sessionId: null, error: null }),
-  setSessionId: (id) => set({ sessionId: id }),
-  loadSession: (messages) => set({ messages, error: null }),
+  clearChat: () =>
+    set((state) => ({
+      messages: [],
+      sessionId: null,
+      error: null,
+      byProject: state.activeProjectId
+        ? { ...state.byProject, [state.activeProjectId]: { messages: [], sessionId: null } }
+        : state.byProject,
+    })),
+  setSessionId: (id) =>
+    set((state) => ({
+      sessionId: id,
+      byProject: state.activeProjectId
+        ? { ...state.byProject, [state.activeProjectId]: { messages: state.messages, sessionId: id } }
+        : state.byProject,
+    })),
+  loadSession: (messages) =>
+    set((state) => ({
+      messages,
+      error: null,
+      byProject: state.activeProjectId
+        ? { ...state.byProject, [state.activeProjectId]: { messages, sessionId: state.sessionId } }
+        : state.byProject,
+    })),
+  resetAll: () =>
+    set({
+      activeProjectId: null,
+      byProject: {},
+      messages: [],
+      sessionId: null,
+      isLoading: false,
+      error: null,
+    }),
 }));

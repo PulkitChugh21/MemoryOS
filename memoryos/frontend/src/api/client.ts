@@ -33,6 +33,7 @@ api.interceptors.response.use(
       const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/register');
       if (!isAuthEndpoint) {
         localStorage.removeItem('memoryos_token');
+        localStorage.removeItem('memoryos_user');
         window.location.href = '/login';
       }
     }
@@ -82,6 +83,8 @@ export const memoryApi = {
     api.get(`/memory/${projectId}/sessions/${sessionId}`),
   stats: (projectId: string) =>
     api.get(`/memory/${projectId}/stats`),
+  overview: (projectId: string) =>
+    api.get(`/memory/${projectId}/overview`),
   timeline: (projectId: string, params?: { limit?: number; event_type?: string }) =>
     api.get(`/memory/${projectId}/timeline`, { params }),
 };

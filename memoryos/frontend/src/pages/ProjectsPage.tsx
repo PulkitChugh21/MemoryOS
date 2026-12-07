@@ -6,8 +6,9 @@
 import { useState, useEffect, useRef } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../store/authStore';
-import { projectsApi, authApi } from '../api/client';
+import { projectsApi, authApi, memoryApi } from '../api/client';
 
 interface Project {
   id: string;
@@ -21,12 +22,10 @@ interface Project {
 }
 
 export default function ProjectsPage() {
-  const [projects, setProjects] = useState<Project[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newType, setNewType] = useState('software_dev');
-  const [isLoading, setIsLoading] = useState(true);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
@@ -43,8 +42,16 @@ export default function ProjectsPage() {
   const menuRef = useRef<HTMLDivElement>(null);
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  useEffect(() => { loadProjects(); }, []);
+  const { data: projects = [], isLoading } = useQuery<Project[]>({
+    queryKey: ['projects'],
+    queryFn: async () => {
+      const { data } = await projectsApi.list();
+      return data.projects || [];
+    },
+  });
+
   useEffect(() => {
     if (user) { setProfileName(user.name); setProfileEmail(user.email); }
   }, [user]);
@@ -58,21 +65,23 @@ export default function ProjectsPage() {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const loadProjects = async () => {
-    try {
-      const { data } = await projectsApi.list();
-      setProjects(data.projects);
-    } catch (err) { console.error('Failed to load projects', err); }
-    finally { setIsLoading(false); }
+  const handleOpenProject = (project: Project) => {
+    queryClient.setQueryData(['project', project.id], project);
+    void queryClient.prefetchQuery({
+      queryKey: ['workspace', project.id],
+      queryFn: async () => (await memoryApi.overview(project.id)).data,
+    });
+    navigate(`/chat/${project.id}`);
   };
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     setModalError('');
     try {
-      await projectsApi.create({ name: newName.trim(), description: newDesc.trim(), project_type: newType });
+      const { data } = await projectsApi.create({ name: newName.trim(), description: newDesc.trim(), project_type: newType });
       setShowCreate(false); setNewName(''); setNewDesc('');
-      loadProjects();
+      queryClient.setQueryData<Project[]>(['projects'], (prev = []) => [data, ...prev]);
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
     } catch (err: any) {
       setModalError(err.response?.data?.detail?.error?.message || 'Failed to create project.');
     }
@@ -82,7 +91,10 @@ export default function ProjectsPage() {
     try {
       await projectsApi.delete(id);
       setShowDeleteConfirm(null);
-      loadProjects();
+      queryClient.setQueryData<Project[]>(['projects'], (prev = []) => prev.filter((p) => p.id !== id));
+      queryClient.removeQueries({ queryKey: ['project', id] });
+      queryClient.removeQueries({ queryKey: ['workspace', id] });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
     } catch (err) { console.error('Failed to delete project', err); }
   };
 
@@ -91,9 +103,13 @@ export default function ProjectsPage() {
     if (!editingProject) return;
     setModalError('');
     try {
-      await projectsApi.update(editingProject.id, { name: editName.trim(), description: editDesc.trim() });
+      const { data } = await projectsApi.update(editingProject.id, { name: editName.trim(), description: editDesc.trim() });
+      queryClient.setQueryData<Project[]>(['projects'], (prev = []) =>
+        prev.map((p) => (p.id === editingProject.id ? data : p))
+      );
+      queryClient.setQueryData(['project', editingProject.id], data);
       setEditingProject(null);
-      loadProjects();
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
     } catch (err: any) {
       setModalError(err.response?.data?.detail?.error?.message || 'Failed to update project.');
     }
@@ -114,6 +130,7 @@ export default function ProjectsPage() {
       setProfileMsg('Profile updated!');
       // Refresh user data
       const { data } = await authApi.me();
+      localStorage.setItem('memoryos_user', JSON.stringify(data));
       useAuthStore.setState({ user: data });
       setTimeout(() => setProfileMsg(''), 3000);
     } catch (err: any) {
@@ -229,7 +246,7 @@ export default function ProjectsPage() {
                 key={project.id}
                 className="card"
                 style={{ display: 'flex', flexDirection: 'column', padding: '22px', cursor: 'pointer', animation: `slide-up 0.4s ease-out ${i * 0.05}s both` }}
-                onClick={() => navigate(`/chat/${project.id}`)}
+                onClick={() => handleOpenProject(project)}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>

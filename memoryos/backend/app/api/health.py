@@ -65,11 +65,9 @@ async def health_debug():
     # Test Qdrant
     try:
         from app.memory.semantic import get_qdrant_client
+        import asyncio
         client = get_qdrant_client()
-        collections = client.get_collections()
-        # Handle both sync and async return types
-        if hasattr(collections, '__await__'):
-            collections = await collections
+        collections = await asyncio.to_thread(client.get_collections)
         results["qdrant"] = f"connected_ok ({len(collections.collections)} collections)"
     except Exception as e:
         results["qdrant"] = f"FAILED: {type(e).__name__}: {str(e)}"
@@ -90,7 +88,7 @@ async def health_debug():
         port_part = "unknown"
     results["database_url_masked"] = masked
     results["database_port"] = port_part
-    results["database_pool_mode"] = "null_pool" if is_external_pooler(db_url) else "queue_pool"
+    results["database_pool_mode"] = "queue_pool_autocommit" if is_external_pooler(db_url) else "queue_pool"
 
     return results
 

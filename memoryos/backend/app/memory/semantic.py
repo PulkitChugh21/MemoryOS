@@ -17,8 +17,9 @@ from app.core.logging import get_logger
 
 logger = get_logger("memory.semantic")
 
-# Module-level client singleton
+# Module-level client singleton and confirmed collection cache
 _client: Optional[QdrantClient] = None
+_known_collections: set[str] = set()
 
 
 def get_qdrant_client() -> QdrantClient:
@@ -43,14 +44,18 @@ def _collection_name(project_id: uuid.UUID) -> str:
     return f"project_{str(project_id).replace('-', '_')}_memories"
 
 
-async def ensure_collection(project_id: uuid.UUID) -> str:
+async def ensure_collection(project_id: uuid.UUID, force_refresh: bool = False) -> str:
     """
     Create the Qdrant collection for a project if it doesn't exist.
     Uses gemini-embedding-001 (3072-dim), cosine distance.
     Auto-recreates if existing collection has a dimension mismatch.
+    Caches verified collection names in-process to avoid per-upsert get_collection RTTs.
     """
-    client = get_qdrant_client()
     collection = _collection_name(project_id)
+    if not force_refresh and collection in _known_collections:
+        return collection
+
+    client = get_qdrant_client()
     settings = get_settings()
     need_create = False
 
@@ -65,9 +70,11 @@ async def ensure_collection(project_id: uuid.UUID) -> str:
                 existing=existing_dim,
                 expected=settings.embedding_dimension,
             )
+            _known_collections.discard(collection)
             await asyncio.to_thread(client.delete_collection, collection)
             need_create = True
         else:
+            _known_collections.add(collection)
             logger.debug("collection_exists", collection=collection)
     except (UnexpectedResponse, Exception):
         need_create = True
@@ -82,19 +89,22 @@ async def ensure_collection(project_id: uuid.UUID) -> str:
             ),
         )
 
-        # Create payload indexes for efficient filtering
-        await asyncio.to_thread(
-            client.create_payload_index,
-            collection_name=collection,
-            field_name="source_type",
-            field_schema=qdrant_models.PayloadSchemaType.KEYWORD,
+        # Create payload indexes in parallel for efficient filtering
+        await asyncio.gather(
+            asyncio.to_thread(
+                client.create_payload_index,
+                collection_name=collection,
+                field_name="source_type",
+                field_schema=qdrant_models.PayloadSchemaType.KEYWORD,
+            ),
+            asyncio.to_thread(
+                client.create_payload_index,
+                collection_name=collection,
+                field_name="created_at",
+                field_schema=qdrant_models.PayloadSchemaType.FLOAT,
+            ),
         )
-        await asyncio.to_thread(
-            client.create_payload_index,
-            collection_name=collection,
-            field_name="created_at",
-            field_schema=qdrant_models.PayloadSchemaType.FLOAT,
-        )
+        _known_collections.add(collection)
 
         logger.info(
             "collection_created",
@@ -105,6 +115,40 @@ async def ensure_collection(project_id: uuid.UUID) -> str:
     return collection
 
 
+async def upsert_embeddings_batch(
+    project_id: uuid.UUID,
+    items: list[tuple[str, list[float], dict]],
+) -> int:
+    """
+    Batch-upsert multiple vectors into Qdrant in a single HTTP request.
+    items: list of (point_id, vector, payload) tuples.
+    """
+    if not items:
+        return 0
+
+    client = get_qdrant_client()
+    collection = await ensure_collection(project_id)
+    points = [
+        qdrant_models.PointStruct(id=pid, vector=vec, payload=payload)
+        for pid, vec, payload in items
+    ]
+
+    try:
+        await asyncio.to_thread(client.upsert, collection_name=collection, points=points)
+    except Exception:
+        # Collection may have been deleted externally — re-verify once and retry
+        _known_collections.discard(collection)
+        collection = await ensure_collection(project_id, force_refresh=True)
+        await asyncio.to_thread(client.upsert, collection_name=collection, points=points)
+
+    logger.debug(
+        "embeddings_batch_upserted",
+        collection=collection,
+        count=len(points),
+    )
+    return len(points)
+
+
 async def upsert_embedding(
     project_id: uuid.UUID,
     point_id: str,
@@ -113,34 +157,8 @@ async def upsert_embedding(
 ) -> None:
     """
     Upsert a single vector with metadata into the project's collection.
-
-    Args:
-        project_id: The project this memory belongs to.
-        point_id: Unique ID for this vector (usually episode UUID).
-        vector: Embedding from gemini-embedding-001 (3072-dim).
-        payload: Metadata dict — must include source_type, content, created_at.
     """
-    client = get_qdrant_client()
-    collection = await ensure_collection(project_id)
-
-    await asyncio.to_thread(
-        client.upsert,
-        collection_name=collection,
-        points=[
-            qdrant_models.PointStruct(
-                id=point_id,
-                vector=vector,
-                payload=payload,
-            )
-        ],
-    )
-
-    logger.debug(
-        "embedding_upserted",
-        collection=collection,
-        point_id=point_id,
-        source_type=payload.get("source_type"),
-    )
+    await upsert_embeddings_batch(project_id, [(point_id, vector, payload)])
 
 
 async def search_similar(
@@ -236,6 +254,7 @@ async def delete_collection(project_id: uuid.UUID) -> None:
     """Delete the entire Qdrant collection for a project (used on project deletion)."""
     client = get_qdrant_client()
     collection = _collection_name(project_id)
+    _known_collections.discard(collection)
 
     try:
         await asyncio.to_thread(client.delete_collection, collection)

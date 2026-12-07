@@ -5,6 +5,8 @@
 
 import { create } from 'zustand';
 import { authApi } from '../api/client';
+import { queryClient } from '../lib/queryClient';
+import { useChatStore } from './chatStore';
 
 interface User {
   id: string;
@@ -12,6 +14,15 @@ interface User {
   name: string;
   is_active: boolean;
   created_at: string;
+}
+
+function getCachedUser(): User | null {
+  try {
+    const raw = localStorage.getItem('memoryos_user');
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
 }
 
 interface AuthState {
@@ -85,7 +96,7 @@ function extractErrorMessage(err: any, fallback: string): string {
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
-  user: null,
+  user: getCachedUser(),
   token: localStorage.getItem('memoryos_token'),
   isLoading: false,
   error: null,
@@ -106,6 +117,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const { data } = await authApi.login({ email: email.trim(), password });
       localStorage.setItem('memoryos_token', data.access_token);
+      localStorage.setItem('memoryos_user', JSON.stringify(data.user));
       set({ user: data.user, token: data.access_token, isLoading: false });
     } catch (err: any) {
       set({ error: extractErrorMessage(err, 'Login failed. Please try again.'), isLoading: false });
@@ -146,6 +158,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const { data } = await authApi.register({ email: email.trim(), name: name.trim(), password });
       localStorage.setItem('memoryos_token', data.access_token);
+      localStorage.setItem('memoryos_user', JSON.stringify(data.user));
       set({ user: data.user, token: data.access_token, isLoading: false });
     } catch (err: any) {
       set({ error: extractErrorMessage(err, 'Registration failed. Please try again.'), isLoading: false });
@@ -154,18 +167,27 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: () => {
     localStorage.removeItem('memoryos_token');
+    localStorage.removeItem('memoryos_user');
+    queryClient.clear();
+    useChatStore.getState().resetAll();
     set({ user: null, token: null });
   },
 
   loadUser: async () => {
     const token = localStorage.getItem('memoryos_token');
     if (!token) return;
-    set({ isLoading: true });
+    const hasCachedUser = Boolean(getCachedUser());
+    if (!hasCachedUser) {
+      set({ isLoading: true });
+    }
     try {
       const { data } = await authApi.me();
+      localStorage.setItem('memoryos_user', JSON.stringify(data));
       set({ user: data, isLoading: false });
     } catch {
       localStorage.removeItem('memoryos_token');
+      localStorage.removeItem('memoryos_user');
+      queryClient.clear();
       set({ user: null, token: null, isLoading: false });
     }
   },

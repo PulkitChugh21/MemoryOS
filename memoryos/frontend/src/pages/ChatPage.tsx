@@ -7,6 +7,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { FormEvent } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -14,7 +15,7 @@ import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { useChatStore } from '../store/chatStore';
 import { useAuthStore } from '../store/authStore';
-import { projectsApi, memoryApi, factsApi, filesApi } from '../api/client';
+import { memoryApi, filesApi } from '../api/client';
 
 interface Project {
   id: string;
@@ -119,57 +120,76 @@ function ThinkingIndicator() {
   );
 }
 
+interface WorkspaceOverview {
+  project: Project;
+  stats: any;
+  facts: { facts: Fact[]; total: number };
+  sessions: { sessions: SessionSummary[]; total: number };
+}
+
 export default function ChatPage() {
   const { projectId } = useParams<{ projectId: string }>();
-  const [project, setProject] = useState<Project | null>(null);
   const [input, setInput] = useState('');
-  const [stats, setStats] = useState<any>(null);
-  const [facts, setFacts] = useState<Fact[]>([]);
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { messages, sessionId, isLoading, error, sendMessage, clearChat, setSessionId, loadSession } = useChatStore();
+  const { messages, sessionId, isLoading, error, sendMessage, clearChat, setSessionId, loadSession, switchProject } = useChatStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const { data: overview, isError: overviewError } = useQuery<WorkspaceOverview>({
+    queryKey: ['workspace', projectId],
+    queryFn: async () => {
+      const { data } = await memoryApi.overview(projectId!);
+      return data;
+    },
+    enabled: Boolean(projectId),
+  });
+
+  const cachedProject = projectId ? queryClient.getQueryData<Project>(['project', projectId]) : undefined;
+  const project = overview?.project || cachedProject || null;
+  const stats = overview?.stats || null;
+  const facts = overview?.facts?.facts || [];
+  const sessions = overview?.sessions?.sessions || [];
 
   useEffect(() => {
-    if (projectId) { loadProject(); loadStats(); loadFacts(); loadSessions(); }
-    return () => clearChat();
-  }, [projectId]);
+    if (projectId) {
+      switchProject(projectId);
+    }
+  }, [projectId, switchProject]);
+
+  useEffect(() => {
+    if (overviewError) {
+      navigate('/projects');
+    }
+  }, [overviewError, navigate]);
+
+  useEffect(() => {
+    if (!projectId || !overview) return;
+    queryClient.setQueryData(['project', projectId], overview.project);
+    // Warm sibling views in background so section switches are instant
+    void queryClient.prefetchQuery({
+      queryKey: ['files', projectId],
+      queryFn: async () => (await filesApi.list(projectId)).data.files || [],
+    });
+    void queryClient.prefetchQuery({
+      queryKey: ['timeline', projectId, ''],
+      queryFn: async () => (await memoryApi.timeline(projectId, { limit: 100 })).data.events || [],
+    });
+  }, [projectId, overview, queryClient]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  const loadProject = async () => {
-    try { const { data } = await projectsApi.get(projectId!); setProject(data); }
-    catch { navigate('/projects'); }
-  };
-
-  const loadStats = async () => {
-    try { const { data } = await memoryApi.stats(projectId!); setStats(data); }
-    catch { /* silent */ }
-  };
-
-  const loadFacts = async () => {
-    try {
-      const { data } = await factsApi.list(projectId!, { limit: 20 });
-      setFacts(data.facts || []);
-    } catch { /* silent — facts may not exist yet */ }
-  };
-
-  const loadSessions = async () => {
-    try {
-      const { data } = await memoryApi.sessions(projectId!);
-      setSessions(data.sessions || []);
-    } catch { /* silent */ }
-  };
-
   const handleOpenSession = async (targetSessionId: string) => {
     try {
-      const { data } = await memoryApi.sessionDetail(projectId!, targetSessionId);
+      const data = await queryClient.fetchQuery({
+        queryKey: ['session-detail', projectId, targetSessionId],
+        queryFn: async () => (await memoryApi.sessionDetail(projectId!, targetSessionId)).data,
+      });
       const loaded = (data.episodes || []).map((ep: any) => ({
         id: ep.id,
         role: ep.role as 'user' | 'assistant',
@@ -187,20 +207,28 @@ export default function ChatPage() {
     const msg = input;
     setInput('');
     await sendMessage(projectId!, msg);
-    loadStats();
-    loadFacts(); // Refresh facts after each message (extraction may have added new ones)
-    loadSessions();
+    queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
+    queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
+    if (sessionId) {
+      queryClient.invalidateQueries({ queryKey: ['session-detail', projectId, sessionId] });
+    }
+    // Re-sync newly extracted background facts shortly after turn completes
+    setTimeout(() => {
+      queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
+    }, 2500);
   };
 
   const handleFileUpload = async (file: File) => {
     setIsUploadingFile(true);
-    setUploadStatus(`Uploading ${file.name}...`);
+    setUploadStatus(`Uploading & indexing ${file.name}...`);
     try {
       const { data } = await filesApi.upload(projectId!, file);
       const versionNote = data.is_new_version ? ` (v${data.file.version})` : '';
       setUploadStatus(`✅ ${file.name}${versionNote} — ${data.chunks_embedded} chunks, ${data.facts_extracted} facts`);
-      loadStats();
-      loadFacts();
+      queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['files', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
       setTimeout(() => setUploadStatus(''), 5000);
     } catch (e: any) {
       const msg =

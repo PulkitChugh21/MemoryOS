@@ -18,6 +18,7 @@ from app.db.models import MemoryFact
 logger = get_logger("memory.structured")
 
 # Domain-aware TTL defaults (Architecture.md §3 Tier 3)
+# Domain-aware TTL defaults (Architecture.md §3 Tier 3)
 DEFAULT_TTL_DAYS = {
     "tech_stack": 7,
     "decision": 30,
@@ -98,6 +99,86 @@ async def store_fact(
         confidence=confidence,
     )
     return fact
+
+
+async def store_facts_batch(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    facts_data: list[dict],
+    source: str = "conversation",
+    source_episode_id: Optional[uuid.UUID] = None,
+) -> list[MemoryFact]:
+    """
+    Batch-store structured facts using a single lookup query and single flush.
+    Deduplicates incoming keys and updates existing facts instead of issuing N SELECTs.
+    """
+    if not facts_data:
+        return []
+
+    deduped: dict[str, dict] = {}
+    for item in facts_data:
+        key = item.get("key")
+        if key:
+            deduped[key] = item
+    if not deduped:
+        return []
+
+    existing_res = await db.execute(
+        select(MemoryFact).where(
+            MemoryFact.project_id == project_id,
+            MemoryFact.is_stale == False,  # noqa: E712
+            MemoryFact.key.in_(list(deduped.keys())),
+        )
+    )
+    existing_by_key = {}
+    for row in existing_res.scalars().all():
+        if row.key not in existing_by_key:
+            existing_by_key[row.key] = row
+
+    now = datetime.now(timezone.utc)
+    stored: list[MemoryFact] = []
+    new_rows: list[MemoryFact] = []
+
+    for key, item in deduped.items():
+        existing = existing_by_key.get(key)
+        confidence = float(item.get("confidence", 0.8))
+        fact_type = item["fact_type"]
+        if existing:
+            existing.value = item["value"]
+            existing.confidence = max(existing.confidence, confidence)
+            existing.source = source
+            existing.source_episode_id = source_episode_id
+            existing.updated_at = now
+            stored.append(existing)
+        else:
+            fact = MemoryFact(
+                id=uuid.uuid4(),
+                project_id=project_id,
+                fact_type=fact_type,
+                key=key,
+                value=item["value"],
+                source=source,
+                source_episode_id=source_episode_id,
+                confidence=confidence,
+                ttl_days=DEFAULT_TTL_DAYS.get(fact_type),
+                created_at=now,
+                updated_at=now,
+            )
+            new_rows.append(fact)
+            stored.append(fact)
+
+    if new_rows:
+        db.add_all(new_rows)
+    await db.flush()
+
+    logger.info(
+        "facts_batch_stored",
+        project_id=str(project_id),
+        source=source,
+        total=len(stored),
+        created=len(new_rows),
+    )
+    return stored
 
 
 async def get_facts(

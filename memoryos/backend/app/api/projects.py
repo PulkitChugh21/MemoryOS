@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.logging import get_logger
 from app.core.security import get_current_user_id
 from app.db.models import Project
-from app.db.session import get_db
+from app.db.session import get_db, run_readonly
 from app.memory.semantic import ensure_collection, delete_collection
 from app.schemas import (
     ErrorResponse,
@@ -87,17 +87,19 @@ async def create_project(
 @router.get("", response_model=ProjectListResponse)
 async def list_projects(
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     """List all active projects for the authenticated user."""
     uid = uuid.UUID(user_id)
 
-    result = await db.execute(
-        select(Project)
-        .where(Project.owner_id == uid, Project.status != "deleted")
-        .order_by(Project.updated_at.desc())
-    )
-    projects = list(result.scalars().all())
+    async def _fetch(db: AsyncSession):
+        result = await db.execute(
+            select(Project)
+            .where(Project.owner_id == uid, Project.status != "deleted")
+            .order_by(Project.updated_at.desc())
+        )
+        return list(result.scalars().all())
+
+    projects = await run_readonly(_fetch)
 
     return ProjectListResponse(
         projects=[ProjectResponse.model_validate(p) for p in projects],
@@ -113,10 +115,9 @@ async def list_projects(
 async def get_project(
     project_id: uuid.UUID,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     """Get a specific project by ID."""
-    project = await _get_user_project(db, project_id, user_id)
+    project = await run_readonly(lambda db: _get_user_project(db, project_id, user_id))
     return ProjectResponse.model_validate(project)
 
 

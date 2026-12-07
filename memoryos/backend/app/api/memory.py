@@ -1,19 +1,20 @@
 """
 MemoryOS Backend — Memory API Routes
 Phase 1: Episodic memory (conversation history, sessions).
-Phase 2: Structured facts + timeline.
+Phase 2: Structured facts + timeline + workspace overview.
 """
 
+import asyncio
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user_id
-from app.db.session import get_db
-from app.db.models import MemoryFact, ProjectFile
+from app.db.models import MemoryEpisode, MemoryFact, Project, ProjectFile
+from app.db.session import run_readonly
 from app.memory.episodic import (
     count_episodes,
     get_recent_episodes,
@@ -21,12 +22,13 @@ from app.memory.episodic import (
     list_sessions,
 )
 from app.memory.semantic import get_collection_info
-from app.memory.structured import count_facts, get_facts, get_fact_by_id
+from app.memory.structured import count_facts, get_fact_by_id, get_facts
 from app.schemas import (
     EpisodeListResponse,
     EpisodeResponse,
     FactListResponse,
     FactResponse,
+    ProjectResponse,
     SessionListResponse,
     TimelineEvent,
     TimelineResponse,
@@ -35,18 +37,69 @@ from app.schemas import (
 router = APIRouter(prefix="/memory", tags=["Memory"])
 
 
+async def _fetch_project_and_counts(
+    db: AsyncSession, project_id: uuid.UUID, user_id: str
+):
+    """Fetch project row + all memory table counts in ONE SQL round trip."""
+    uid = uuid.UUID(user_id)
+    stmt = select(
+        Project,
+        select(func.count(MemoryEpisode.id))
+        .where(MemoryEpisode.project_id == project_id)
+        .scalar_subquery()
+        .label("total_episodes"),
+        select(func.count(distinct(MemoryEpisode.session_id)))
+        .where(MemoryEpisode.project_id == project_id)
+        .scalar_subquery()
+        .label("total_sessions"),
+        select(func.count(MemoryFact.id))
+        .where(MemoryFact.project_id == project_id, MemoryFact.is_stale == False)  # noqa: E712
+        .scalar_subquery()
+        .label("total_facts"),
+        select(func.count(ProjectFile.id))
+        .where(ProjectFile.project_id == project_id, ProjectFile.is_current == True)  # noqa: E712
+        .scalar_subquery()
+        .label("total_files"),
+    ).where(
+        Project.id == project_id,
+        Project.owner_id == uid,
+        Project.status != "deleted",
+    )
+    result = await db.execute(stmt)
+    row = result.first()
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "PROJECT_NOT_FOUND",
+                    "message": "Project not found or access denied.",
+                    "details": {},
+                }
+            },
+        )
+    return row
+
+
 @router.get("/{project_id}/episodes", response_model=EpisodeListResponse)
 async def get_episodes(
     project_id: uuid.UUID,
     limit: int = Query(default=50, ge=1, le=200),
     session_id: uuid.UUID | None = None,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     from app.api.projects import _get_user_project
-    await _get_user_project(db, project_id, user_id)
-    episodes = await get_recent_episodes(db, project_id, limit=limit, session_id=session_id)
-    total = await count_episodes(db, project_id)
+
+    async def _fetch(db: AsyncSession):
+        await _get_user_project(db, project_id, user_id)
+        episodes = await get_recent_episodes(db, project_id, limit=limit, session_id=session_id)
+        if session_id is None and len(episodes) < limit:
+            total = len(episodes)
+        else:
+            total = await count_episodes(db, project_id)
+        return episodes, total
+
+    episodes, total = await run_readonly(_fetch)
     return EpisodeListResponse(
         episodes=[EpisodeResponse.model_validate(ep) for ep in episodes], total=total
     )
@@ -58,11 +111,13 @@ async def get_sessions(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     from app.api.projects import _get_user_project
-    await _get_user_project(db, project_id, user_id)
-    sessions, total = await list_sessions(db, project_id, limit=limit, offset=offset)
+
+    _, (sessions, total) = await asyncio.gather(
+        run_readonly(lambda db: _get_user_project(db, project_id, user_id)),
+        run_readonly(lambda db: list_sessions(db, project_id, limit=limit, offset=offset)),
+    )
     return SessionListResponse(sessions=sessions, total=total)
 
 
@@ -71,11 +126,14 @@ async def get_session_detail(
     project_id: uuid.UUID,
     session_id: uuid.UUID,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     from app.api.projects import _get_user_project
-    await _get_user_project(db, project_id, user_id)
-    episodes = await get_session_history(db, project_id, session_id)
+
+    async def _fetch(db: AsyncSession):
+        await _get_user_project(db, project_id, user_id)
+        return await get_session_history(db, project_id, session_id)
+
+    episodes = await run_readonly(_fetch)
     return EpisodeListResponse(
         episodes=[EpisodeResponse.model_validate(ep) for ep in episodes], total=len(episodes)
     )
@@ -92,13 +150,22 @@ async def get_project_facts(
     include_stale: bool = Query(default=False),
     limit: int = Query(default=100, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     """List all structured facts for a project, optionally filtered by type."""
     from app.api.projects import _get_user_project
-    await _get_user_project(db, project_id, user_id)
-    facts = await get_facts(db, project_id, fact_type=fact_type, include_stale=include_stale, limit=limit)
-    total = await count_facts(db, project_id, include_stale=include_stale)
+
+    async def _fetch(db: AsyncSession):
+        await _get_user_project(db, project_id, user_id)
+        facts = await get_facts(
+            db, project_id, fact_type=fact_type, include_stale=include_stale, limit=limit
+        )
+        if fact_type is None and len(facts) < limit:
+            total = len(facts)
+        else:
+            total = await count_facts(db, project_id, include_stale=include_stale)
+        return facts, total
+
+    facts, total = await run_readonly(_fetch)
     return FactListResponse(
         facts=[FactResponse.model_validate(f) for f in facts], total=total
     )
@@ -109,14 +176,16 @@ async def get_fact(
     project_id: uuid.UUID,
     fact_id: uuid.UUID,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     """Get a specific fact by ID."""
     from app.api.projects import _get_user_project
-    await _get_user_project(db, project_id, user_id)
-    fact = await get_fact_by_id(db, project_id, fact_id)
+
+    async def _fetch(db: AsyncSession):
+        await _get_user_project(db, project_id, user_id)
+        return await get_fact_by_id(db, project_id, fact_id)
+
+    fact = await run_readonly(_fetch)
     if not fact:
-        from fastapi import HTTPException, status
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "FACT_NOT_FOUND", "message": "Fact not found.", "details": {}}},
@@ -134,69 +203,86 @@ async def get_timeline(
     limit: int = Query(default=50, ge=1, le=200),
     event_type: str | None = Query(default=None),
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     """
     Get combined timeline events for a project.
-    Merges conversation sessions, file uploads, and fact extractions
-    into a single chronological feed.
+    Runs project validation and selected feeds concurrently over the fast read pool.
     """
     from app.api.projects import _get_user_project
-    await _get_user_project(db, project_id, user_id)
 
-    events: list[TimelineEvent] = []
-
-    # Conversation events (session starts)
-    if not event_type or event_type == "conversation":
-        sessions, _ = await list_sessions(db, project_id, limit=limit)
-        for s in sessions:
-            events.append(TimelineEvent(
+    async def _fetch_sessions() -> list[TimelineEvent]:
+        sessions, _ = await run_readonly(lambda db: list_sessions(db, project_id, limit=limit))
+        return [
+            TimelineEvent(
                 event_type="conversation",
                 event_id=uuid.UUID(s["session_id"]),
                 title=s["first_message"][:100] if s["first_message"] else "New conversation",
                 description=f"{s['turn_count']} messages",
                 timestamp=datetime.fromisoformat(s["started_at"]),
                 metadata={"turn_count": s["turn_count"], "session_id": s["session_id"]},
-            ))
+            )
+            for s in sessions
+        ]
 
-    # File events
-    if not event_type or event_type in ("file_upload", "file_update"):
-        file_result = await db.execute(
-            select(ProjectFile)
-            .where(ProjectFile.project_id == project_id)
-            .order_by(ProjectFile.uploaded_at.desc())
-            .limit(limit)
-        )
-        for f in file_result.scalars().all():
-            evt_type = "file_update" if f.version > 1 else "file_upload"
-            events.append(TimelineEvent(
-                event_type=evt_type,
+    async def _fetch_files() -> list[TimelineEvent]:
+        async def _q(db: AsyncSession):
+            res = await db.execute(
+                select(ProjectFile)
+                .where(ProjectFile.project_id == project_id)
+                .order_by(ProjectFile.uploaded_at.desc())
+                .limit(limit)
+            )
+            return list(res.scalars().all())
+
+        rows = await run_readonly(_q)
+        return [
+            TimelineEvent(
+                event_type="file_update" if f.version > 1 else "file_upload",
                 event_id=f.id,
                 title=f"{'Updated' if f.version > 1 else 'Uploaded'}: {f.filename}",
                 description=f.diff_summary or f"v{f.version} — {f.size_bytes} bytes, {f.chunk_count} chunks",
                 timestamp=f.uploaded_at,
                 metadata={"filename": f.filename, "version": f.version, "size_bytes": f.size_bytes},
-            ))
+            )
+            for f in rows
+        ]
 
-    # Fact events
-    if not event_type or event_type == "fact_extracted":
-        fact_result = await db.execute(
-            select(MemoryFact)
-            .where(MemoryFact.project_id == project_id)
-            .order_by(MemoryFact.created_at.desc())
-            .limit(limit)
-        )
-        for fact in fact_result.scalars().all():
-            events.append(TimelineEvent(
+    async def _fetch_facts() -> list[TimelineEvent]:
+        async def _q(db: AsyncSession):
+            res = await db.execute(
+                select(MemoryFact)
+                .where(MemoryFact.project_id == project_id)
+                .order_by(MemoryFact.created_at.desc())
+                .limit(limit)
+            )
+            return list(res.scalars().all())
+
+        rows = await run_readonly(_q)
+        return [
+            TimelineEvent(
                 event_type="fact_extracted",
                 event_id=fact.id,
                 title=f"[{fact.fact_type}] {fact.key}",
                 description=fact.value[:200],
                 timestamp=fact.created_at,
                 metadata={"fact_type": fact.fact_type, "confidence": fact.confidence, "source": fact.source},
-            ))
+            )
+            for fact in rows
+        ]
 
-    # Sort all events by timestamp descending
+    tasks = [run_readonly(lambda db: _get_user_project(db, project_id, user_id))]
+    if not event_type or event_type == "conversation":
+        tasks.append(_fetch_sessions())
+    if not event_type or event_type in ("file_upload", "file_update"):
+        tasks.append(_fetch_files())
+    if not event_type or event_type == "fact_extracted":
+        tasks.append(_fetch_facts())
+
+    results = await asyncio.gather(*tasks)
+    events: list[TimelineEvent] = []
+    for batch in results[1:]:
+        events.extend(batch)
+
     events.sort(key=lambda e: e.timestamp, reverse=True)
     events = events[:limit]
 
@@ -204,37 +290,64 @@ async def get_timeline(
 
 
 # ===========================
-# Stats Endpoint (Updated)
+# Stats & Overview Endpoints
 # ===========================
 
 @router.get("/{project_id}/stats")
 async def get_memory_stats(
     project_id: uuid.UUID,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
-    """Memory stats including episodic, semantic, structured, and file counts."""
-    from app.api.projects import _get_user_project
-    await _get_user_project(db, project_id, user_id)
-
-    episode_count = await count_episodes(db, project_id)
-    _, session_count = await list_sessions(db, project_id, limit=0)
-    fact_count = await count_facts(db, project_id)
-
-    # File count
-    file_result = await db.execute(
-        select(func.count(ProjectFile.id)).where(
-            ProjectFile.project_id == project_id,
-            ProjectFile.is_current == True,  # noqa: E712
-        )
+    """Memory stats including episodic, semantic, structured, and file counts in 1 parallel round trip."""
+    row, vector_info = await asyncio.gather(
+        run_readonly(lambda db: _fetch_project_and_counts(db, project_id, user_id)),
+        get_collection_info(project_id),
     )
-    file_count = file_result.scalar() or 0
-    vector_info = await get_collection_info(project_id)
 
     return {
         "project_id": str(project_id),
-        "episodic": {"total_episodes": episode_count, "total_sessions": session_count},
+        "episodic": {
+            "total_episodes": int(row.total_episodes or 0),
+            "total_sessions": int(row.total_sessions or 0),
+        },
         "semantic": vector_info or {"status": "no_collection"},
-        "structured": {"total_facts": fact_count},
-        "files": {"total_files": file_count},
+        "structured": {"total_facts": int(row.total_facts or 0)},
+        "files": {"total_files": int(row.total_files or 0)},
+    }
+
+
+@router.get("/{project_id}/overview")
+async def get_workspace_overview(
+    project_id: uuid.UUID,
+    user_id: str = Depends(get_current_user_id),
+):
+    """
+    Combined workspace loader for ChatPage: fetches project metadata, memory stats,
+    recent facts, and recent sessions in parallel in a single HTTP request.
+    """
+    row, facts, (sessions, total_sessions), vector_info = await asyncio.gather(
+        run_readonly(lambda db: _fetch_project_and_counts(db, project_id, user_id)),
+        run_readonly(lambda db: get_facts(db, project_id, limit=20)),
+        run_readonly(lambda db: list_sessions(db, project_id, limit=20)),
+        get_collection_info(project_id),
+    )
+
+    total_facts = int(row.total_facts or 0)
+    return {
+        "project": ProjectResponse.model_validate(row[0]),
+        "stats": {
+            "project_id": str(project_id),
+            "episodic": {
+                "total_episodes": int(row.total_episodes or 0),
+                "total_sessions": int(row.total_sessions or 0),
+            },
+            "semantic": vector_info or {"status": "no_collection"},
+            "structured": {"total_facts": total_facts},
+            "files": {"total_files": int(row.total_files or 0)},
+        },
+        "facts": FactListResponse(
+            facts=[FactResponse.model_validate(f) for f in facts],
+            total=total_facts,
+        ),
+        "sessions": SessionListResponse(sessions=sessions, total=total_sessions),
     }

@@ -5,7 +5,7 @@ meaningful unit of work: what got finished, what's in progress right now,
 and what's next. Keep it honest — this is exactly the discipline MemoryOS
 itself is meant to enforce for its users, so it should not go stale.*
 
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-08
 
 ---
 
@@ -135,6 +135,7 @@ itself is meant to enforce for its users, so it should not go stale.*
   - [x] Frontend TypeScript + Vite build passing (`tsc -b && vite build`)
   - [x] Live end-to-end API verification on Railway + Supabase + Qdrant passing (v1 upload, v2 re-upload + real AI diff, downloads of both versions, hybrid search chat recalling file content, fact extraction, timeline, stats)
   - [x] Added `.pdf` (`pypdf`) and `.docx` (`python-docx`) text/table extraction, `/files/supported-types` endpoint, versioned diff support across PDF/DOCX re-uploads, and UI icons/format viewer
+  - [x] End-to-end latency & responsiveness overhaul: Supavisor-safe `QueuePool` + `AUTOCOMMIT` read pool (`run_readonly` retry recovery), single-query `list_sessions`/`stats`/`list_files`, parallelized `upload_file` & batch Gemini embeddings/Qdrant upserts, parallelized `chat` retrieval + background turn indexing, combined `/memory/{id}/overview`, and frontend React Query caching/prefetching across sections
   - [x] `.gitignore` audit — all secrets protected, real `tests/` suite unignored
 
 ## 🔨 Currently Being Worked On
@@ -196,6 +197,7 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-07 | Added backend `unittest` suite (`tests/test_core_and_phase2.py`), backend email DNS/password validation, and UI Version History/Download + Session sidebar controls |
 | 2026-12-07 | Added `.pdf` (`pypdf`) and `.docx` (`python-docx`) parsing, table extraction, v1→v2 diff extraction, and `GET /files/supported-types` endpoint (still \$0/month OSS stack) |
 | 2026-12-07 | Switched external Supabase pooler connections to SQLAlchemy `NullPool`, refactored `files.py` uploads to short-lived DB sessions, and wrapped sync Qdrant SDK calls in `asyncio.to_thread` to prevent PgBouncer socket drops & loop blocking |
+| 2026-12-08 | Replaced per-request `NullPool` handshakes with bounded `QueuePool` (45s recycle) + `AUTOCOMMIT` read-only pool (`run_readonly` with automatic stale-socket retry), batched Gemini embeddings & Qdrant upserts (`_known_collections` cache), eliminated `list_sessions` N+1 queries, parallelized `upload_file`/`chat` I/O, added `/memory/{id}/overview`, and enabled React Query caching/prefetching across project sections |
 
 ## 📝 How to Update This File
 

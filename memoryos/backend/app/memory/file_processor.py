@@ -24,10 +24,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.models import ProjectFile
-from app.llm.embeddings import generate_embedding
-from app.memory.semantic import upsert_embedding
 
 logger = get_logger("memory.file_processor")
+
+_supabase_client = None
+
+
+def get_supabase_client():
+    """Return a cached Supabase client singleton for Storage operations."""
+    global _supabase_client
+    if _supabase_client is None:
+        settings = get_settings()
+        from supabase import create_client
+        _supabase_client = create_client(settings.supabase_url, settings.supabase_service_key)
+    return _supabase_client
 
 
 def _get_mime_type(filename: str) -> str:
@@ -229,37 +239,44 @@ async def embed_and_store_chunks(
     chunks: list[str],
 ) -> int:
     """
-    Embed each chunk and store in Qdrant.
+    Batch-embed chunks with Gemini and batch-upsert into Qdrant.
     Returns the number of successfully embedded chunks.
     """
-    embedded_count = 0
+    if not chunks:
+        return 0
 
-    for i, chunk in enumerate(chunks):
+    from app.llm.embeddings import generate_embeddings_batch
+    from app.memory.semantic import upsert_embeddings_batch
+
+    embeddings = await generate_embeddings_batch(chunks, task_type="RETRIEVAL_DOCUMENT")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    items = []
+    for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
+        if embedding:
+            point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"file:{file_id}:{i}"))
+            items.append((
+                point_id,
+                embedding,
+                {
+                    "content": chunk,
+                    "source_type": "file",
+                    "filename": filename,
+                    "file_id": str(file_id),
+                    "chunk_index": i,
+                    "total_chunks": len(chunks),
+                    "created_at": now_iso,
+                },
+            ))
+
+    embedded_count = 0
+    if items:
         try:
-            embedding = await generate_embedding(chunk)
-            if embedding:
-                # Qdrant requires valid UUIDs or unsigned integers as point IDs
-                point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"file:{file_id}:{i}"))
-                await upsert_embedding(
-                    project_id=project_id,
-                    point_id=point_id,
-                    vector=embedding,
-                    payload={
-                        "content": chunk,
-                        "source_type": "file",
-                        "filename": filename,
-                        "file_id": str(file_id),
-                        "chunk_index": i,
-                        "total_chunks": len(chunks),
-                        "created_at": datetime.now(timezone.utc).isoformat(),
-                    },
-                )
-                embedded_count += 1
+            embedded_count = await upsert_embeddings_batch(project_id=project_id, items=items)
         except Exception as e:
             logger.warning(
-                "chunk_embed_failed",
+                "batch_chunk_upsert_failed",
                 filename=filename,
-                chunk_index=i,
+                chunks=len(items),
                 error=str(e)[:150],
             )
 

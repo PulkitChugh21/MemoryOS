@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import func, select, distinct
+from sqlalchemy import and_, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
@@ -111,58 +111,96 @@ async def list_sessions(
     offset: int = 0,
 ) -> tuple[list[dict], int]:
     """
-    List unique sessions for a project with metadata.
+    List unique sessions for a project with metadata in a single SQL query.
     Returns: (sessions_list, total_count)
     """
-    # Count total distinct sessions
-    count_query = (
-        select(func.count(distinct(MemoryEpisode.session_id)))
-        .where(MemoryEpisode.project_id == project_id)
-    )
-    total_result = await db.execute(count_query)
-    total = total_result.scalar() or 0
+    if limit == 0:
+        count_query = (
+            select(func.count(distinct(MemoryEpisode.session_id)))
+            .where(MemoryEpisode.project_id == project_id)
+        )
+        total_result = await db.execute(count_query)
+        return [], total_result.scalar() or 0
 
-    # Get session summaries
-    session_query = (
+    ranked_user_msgs = (
         select(
-            MemoryEpisode.session_id,
+            MemoryEpisode.session_id.label("session_id"),
+            MemoryEpisode.content.label("content"),
+            func.row_number()
+            .over(
+                partition_by=MemoryEpisode.session_id,
+                order_by=MemoryEpisode.created_at.asc(),
+            )
+            .label("rn"),
+        )
+        .where(
+            MemoryEpisode.project_id == project_id,
+            MemoryEpisode.role == "user",
+        )
+        .subquery()
+    )
+
+    session_agg = (
+        select(
+            MemoryEpisode.session_id.label("session_id"),
             func.min(MemoryEpisode.created_at).label("started_at"),
             func.max(MemoryEpisode.created_at).label("last_activity"),
             func.count(MemoryEpisode.id).label("turn_count"),
+            func.count().over().label("total_count"),
         )
         .where(MemoryEpisode.project_id == project_id)
         .group_by(MemoryEpisode.session_id)
         .order_by(func.max(MemoryEpisode.created_at).desc())
         .limit(limit)
         .offset(offset)
+        .subquery()
     )
 
-    result = await db.execute(session_query)
+    query = (
+        select(
+            session_agg.c.session_id,
+            session_agg.c.started_at,
+            session_agg.c.last_activity,
+            session_agg.c.turn_count,
+            session_agg.c.total_count,
+            ranked_user_msgs.c.content.label("first_message"),
+        )
+        .select_from(
+            session_agg.outerjoin(
+                ranked_user_msgs,
+                and_(
+                    session_agg.c.session_id == ranked_user_msgs.c.session_id,
+                    ranked_user_msgs.c.rn == 1,
+                ),
+            )
+        )
+        .order_by(session_agg.c.last_activity.desc())
+    )
+
+    result = await db.execute(query)
     rows = result.all()
 
-    sessions = []
-    for row in rows:
-        # Get the first user message as a preview
-        first_msg_query = (
-            select(MemoryEpisode.content)
-            .where(
-                MemoryEpisode.project_id == project_id,
-                MemoryEpisode.session_id == row.session_id,
-                MemoryEpisode.role == "user",
+    if not rows:
+        if offset > 0:
+            count_query = (
+                select(func.count(distinct(MemoryEpisode.session_id)))
+                .where(MemoryEpisode.project_id == project_id)
             )
-            .order_by(MemoryEpisode.created_at.asc())
-            .limit(1)
-        )
-        first_msg_result = await db.execute(first_msg_query)
-        first_message = first_msg_result.scalar() or ""
+            total_result = await db.execute(count_query)
+            return [], total_result.scalar() or 0
+        return [], 0
 
-        sessions.append({
+    total = int(rows[0].total_count or len(rows))
+    sessions = [
+        {
             "session_id": str(row.session_id),
-            "first_message": first_message[:200],  # Truncate preview
+            "first_message": (row.first_message or "")[:200],
             "started_at": row.started_at.isoformat(),
             "last_activity": row.last_activity.isoformat(),
             "turn_count": row.turn_count,
-        })
+        }
+        for row in rows
+    ]
 
     return sessions, total
 

@@ -19,7 +19,7 @@ from app.core.security import (
     verify_password,
 )
 from app.db.models import User, Project, MemoryEpisode
-from app.db.session import get_db
+from app.db.session import get_db, run_readonly
 from app.schemas import (
     ErrorResponse,
     TokenResponse,
@@ -226,10 +226,9 @@ async def login(
 )
 async def get_me(
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
 ):
     """Get the currently authenticated user's profile."""
-    user = await _get_user(db, user_id)
+    user = await run_readonly(lambda db: _get_user(db, user_id))
     return UserResponse.model_validate(user)
 
 

@@ -311,5 +311,127 @@ class TestPdfAndDocxSupport(unittest.TestCase):
         self.assertEqual(facts[0]["value"], "Use Upstash Redis")
 
 
+class TestPerformanceAndBatching(unittest.IsolatedAsyncioTestCase):
+    """Verify readonly retry recovery, batch embedding/upsert, batched facts, and preloaded BM25."""
+
+    async def test_run_readonly_retries_once_on_transient_disconnect(self):
+        from app.db import session as db_session
+
+        attempts = 0
+        s1 = MagicMock()
+        s1.invalidate = AsyncMock()
+        s2 = MagicMock()
+        s2.invalidate = AsyncMock()
+
+        def make_ctx(sess):
+            ctx = MagicMock()
+            ctx.__aenter__ = AsyncMock(return_value=sess)
+            ctx.__aexit__ = AsyncMock(return_value=None)
+            return ctx
+
+        factory = MagicMock(side_effect=[make_ctx(s1), make_ctx(s2)])
+
+        async def flaky_op(db):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise ConnectionResetError("connection was closed")
+            return "ok"
+
+        with patch("app.db.session.get_readonly_session_factory", return_value=factory):
+            res = await db_session.run_readonly(flaky_op)
+
+        self.assertEqual(res, "ok")
+        self.assertEqual(attempts, 2)
+        s1.invalidate.assert_awaited_once()
+        s2.invalidate.assert_not_awaited()
+
+    async def test_batch_embedding_and_qdrant_collection_cache(self):
+        from app.llm import embeddings
+        from app.memory import semantic
+
+        embeddings._configured = True
+        fake_vectors = [[0.1] * 3072, [0.2] * 3072, [0.3] * 3072]
+
+        with patch("app.llm.embeddings.genai.embed_content", return_value={"embedding": fake_vectors}) as embed_mock:
+            vecs = await embeddings.generate_embeddings_batch(["chunk 1", "chunk 2", "chunk 3"])
+
+        self.assertEqual(len(vecs), 3)
+        self.assertEqual(embed_mock.call_count, 1)
+
+        # Qdrant batch upsert caches collection existence after initial ensure_collection
+        semantic._known_collections.clear()
+        fake_client = MagicMock()
+        fake_info = MagicMock()
+        fake_info.config.params.vectors.size = 3072
+        fake_client.get_collection.return_value = fake_info
+
+        pid = uuid.uuid4()
+        items = [(str(uuid.uuid4()), vecs[0], {"content": "a"}), (str(uuid.uuid4()), vecs[1], {"content": "b"})]
+
+        with patch("app.memory.semantic.get_qdrant_client", return_value=fake_client):
+            count1 = await semantic.upsert_embeddings_batch(pid, items)
+            count2 = await semantic.upsert_embeddings_batch(pid, items)
+
+        self.assertEqual(count1, 2)
+        self.assertEqual(count2, 2)
+        self.assertEqual(fake_client.get_collection.call_count, 1)
+        self.assertEqual(fake_client.upsert.call_count, 2)
+
+    async def test_store_facts_batch_single_lookup_and_flush(self):
+        from app.db.models import MemoryFact
+        from app.memory.structured import store_facts_batch
+
+        pid = uuid.uuid4()
+        existing = MemoryFact(
+            id=uuid.uuid4(),
+            project_id=pid,
+            fact_type="decision",
+            key="DB",
+            value="PostgreSQL",
+            confidence=0.7,
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
+        )
+        res_mock = MagicMock()
+        res_mock.scalars.return_value.all.return_value = [existing]
+
+        db = MagicMock()
+        db.execute = AsyncMock(return_value=res_mock)
+        db.add_all = MagicMock()
+        db.flush = AsyncMock()
+
+        stored = await store_facts_batch(
+            db,
+            pid,
+            [
+                {"fact_type": "decision", "key": "DB", "value": "Supabase Postgres", "confidence": 0.9},
+                {"fact_type": "tech_stack", "key": "Vector", "value": "Qdrant Cloud", "confidence": 0.95},
+            ],
+        )
+
+        self.assertEqual(len(stored), 2)
+        self.assertEqual(existing.value, "Supabase Postgres")
+        db.execute.assert_awaited_once()
+        db.add_all.assert_called_once()
+        db.flush.assert_awaited_once()
+
+    async def test_retrieve_context_uses_preloaded_docs_without_db(self):
+        now_iso = datetime.now(timezone.utc).isoformat()
+        docs = [
+            {"id": "f1", "content": "AuroraVector uses port 9443", "source_type": "file", "filename": "spec.pdf", "created_at": now_iso},
+            {"id": "f2", "content": "Frontend dashboard built with React", "source_type": "conversation", "created_at": now_iso},
+            {"id": "f3", "content": "Deployments run automatically on Railway", "source_type": "conversation", "created_at": now_iso},
+        ]
+        results = await retrieve_context(
+            project_id=uuid.uuid4(),
+            query_vector=None,
+            query_text="AuroraVector 9443",
+            preloaded_docs=docs,
+        )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["id"], "f1")
+
+
 if __name__ == "__main__":
     unittest.main()

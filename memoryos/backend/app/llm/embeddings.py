@@ -96,6 +96,80 @@ async def generate_embedding(
                 return None
 
 
+async def generate_embeddings_batch(
+    texts: list[str],
+    task_type: str = "RETRIEVAL_DOCUMENT",
+    batch_size: int = 50,
+    max_retries: int = 2,
+) -> list[Optional[list[float]]]:
+    """
+    Generate 3072-dim embeddings for multiple texts using Gemini batch embed_content.
+    Reduces N sequential HTTP calls down to ceil(N / batch_size) calls.
+    Falls back cleanly to per-item concurrency if a batch call fails.
+    """
+    if not texts:
+        return []
+    if len(texts) == 1:
+        return [await generate_embedding(texts[0], task_type=task_type, max_retries=max_retries)]
+
+    _ensure_configured()
+    settings = get_settings()
+    truncated = [t[:10000] if len(t) > 10000 else t for t in texts]
+    all_embeddings: list[Optional[list[float]]] = [None] * len(truncated)
+
+    async def _embed_chunk_batch(start_idx: int, batch: list[str]) -> None:
+        if len(batch) == 1:
+            all_embeddings[start_idx] = await generate_embedding(
+                batch[0], task_type=task_type, max_retries=max_retries
+            )
+            return
+
+        for attempt in range(max_retries):
+            try:
+                result = await asyncio.to_thread(
+                    genai.embed_content,
+                    model=settings.embedding_model,
+                    content=batch,
+                    task_type=task_type,
+                )
+                vectors = result.get("embedding", [])
+                if vectors and isinstance(vectors[0], (int, float)):
+                    vectors = [vectors]
+                if len(vectors) == len(batch):
+                    for offset, vec in enumerate(vectors):
+                        all_embeddings[start_idx + offset] = vec
+                    return
+            except google_exceptions.ResourceExhausted as e:
+                logger.error("batch_embedding_quota_exhausted", error=str(e)[:150])
+                return
+            except Exception as e:
+                err_lower = str(e).lower()
+                is_transient = any(kw in err_lower for kw in ("rate limit", "timeout", "503", "429"))
+                if is_transient and attempt < max_retries - 1:
+                    await asyncio.sleep(2 ** attempt)
+                    continue
+                logger.warning("batch_embedding_fallback", batch_len=len(batch), error=str(e)[:150])
+                break
+
+        # Fallback: concurrent per-item embedding for this slice
+        sem = asyncio.Semaphore(5)
+
+        async def _single(item_offset: int, text: str) -> None:
+            async with sem:
+                all_embeddings[start_idx + item_offset] = await generate_embedding(
+                    text, task_type=task_type, max_retries=max_retries
+                )
+
+        await asyncio.gather(*(_single(i, t) for i, t in enumerate(batch)))
+
+    batches = [
+        (i, truncated[i : i + batch_size])
+        for i in range(0, len(truncated), batch_size)
+    ]
+    await asyncio.gather(*(_embed_chunk_batch(idx, b) for idx, b in batches))
+    return all_embeddings
+
+
 async def generate_query_embedding(query: str) -> Optional[list[float]]:
     """
     Generate an embedding optimized for query/retrieval.

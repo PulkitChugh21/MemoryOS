@@ -14,146 +14,111 @@ free-tier drops idle connections after ~10s, so we never hold a
 session during embedding/LLM calls.
 """
 
+import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from sqlalchemy import select, update
 from sse_starlette.sse import EventSourceResponse
 
 from app.core.logging import get_logger
 from app.core.security import get_current_user_id
-from app.db.models import Project, MemoryEpisode
-from app.db.session import get_db, get_session_factory
+from app.db.models import MemoryEpisode, Project
+from app.db.session import get_session_factory, run_readonly
 from app.llm.embeddings import generate_embedding, generate_query_embedding
 from app.llm.gemini_client import generate_response, generate_response_stream
 from app.llm.prompt_builder import build_prompt
 from app.memory.episodic import get_recent_episodes, store_episode
 from app.memory.retrieval import retrieve_context
-from app.memory.semantic import upsert_embedding
+from app.memory.semantic import scroll_file_chunks, upsert_embeddings_batch
+from app.memory.structured import get_all_facts_text, store_facts_batch
 from app.schemas import ChatMessage, ChatResponse, ErrorResponse
 
 logger = get_logger("api.chat")
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
-
-async def _validate_project_access(
-    project_id: uuid.UUID, user_id: str
-) -> Project:
-    """Verify the user owns this project (Rules.md §2). Uses its own short DB session."""
-    factory = get_session_factory()
-    async with factory() as db:
-        uid = uuid.UUID(user_id)
-        result = await db.execute(
-            select(Project).where(
-                Project.id == project_id,
-                Project.owner_id == uid,
-                Project.status != "deleted",
-            )
-        )
-        project = result.scalar_one_or_none()
-
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "error": {
-                    "code": "PROJECT_NOT_FOUND",
-                    "message": "Project not found or access denied.",
-                    "details": {},
-                }
-            },
-        )
-    return project
+_background_tasks_refs: set[asyncio.Task] = set()
 
 
-async def _get_recent_history(
-    project_id: uuid.UUID, session_id: uuid.UUID, limit: int = 20
-) -> list[dict]:
-    """Fetch recent conversation history in its own short DB session."""
-    factory = get_session_factory()
-    async with factory() as db:
-        episodes = await get_recent_episodes(db, project_id, limit=limit, session_id=session_id)
-        return [{"role": ep.role, "content": ep.content} for ep in episodes]
-
-
-async def _get_structured_facts(project_id: uuid.UUID) -> list[dict]:
-    """Fetch structured facts for the project (Phase 2). Short DB session."""
-    factory = get_session_factory()
-    async with factory() as db:
-        from app.memory.structured import get_all_facts_text
-        return await get_all_facts_text(db, project_id, limit=30)
-
-
-async def _retrieve_hybrid(
+async def _prepare_chat_inputs(
     project_id: uuid.UUID,
-    query_embedding: list[float],
-    query_text: str,
-) -> list[dict]:
+    user_id: str,
+    session_id: uuid.UUID,
+    message: str,
+):
     """
-    Phase 2 hybrid retrieval: semantic + BM25 with RRF fusion.
-    Uses its own short DB session for BM25 (which queries episodes + facts).
+    Run project verification, episode/fact loads, query embedding, and Qdrant
+    file-chunk scroll concurrently in a single parallel phase.
     """
-    factory = get_session_factory()
-    async with factory() as db:
-        return await retrieve_context(
-            project_id=project_id,
-            query_vector=query_embedding,
-            query_text=query_text,
-            db=db,
+    from app.api.projects import _get_user_project
+
+    project, all_episodes, all_fact_docs, query_embedding, file_chunks = await asyncio.gather(
+        run_readonly(lambda db: _get_user_project(db, project_id, user_id)),
+        run_readonly(lambda db: get_recent_episodes(db, project_id, limit=200)),
+        run_readonly(lambda db: get_all_facts_text(db, project_id, limit=200)),
+        generate_query_embedding(message),
+        scroll_file_chunks(project_id, limit=200),
+    )
+
+    session_episodes = [ep for ep in all_episodes if ep.session_id == session_id]
+    if len(session_episodes) < 20 and len(all_episodes) == 200:
+        session_episodes = await run_readonly(
+            lambda db: get_recent_episodes(db, project_id, limit=20, session_id=session_id)
         )
+    recent_history = [
+        {"role": ep.role, "content": ep.content}
+        for ep in session_episodes[-20:]
+    ]
+
+    episode_docs = [
+        {
+            "id": str(ep.id),
+            "content": ep.content,
+            "source_type": "conversation",
+            "role": ep.role,
+            "created_at": ep.created_at.isoformat() if ep.created_at else "",
+        }
+        for ep in all_episodes
+    ]
+
+    structured_facts = all_fact_docs[:30]
+    preloaded_docs = episode_docs + all_fact_docs + file_chunks
+
+    retrieved_chunks = await retrieve_context(
+        project_id=project_id,
+        query_vector=query_embedding,
+        query_text=message,
+        preloaded_docs=preloaded_docs,
+    )
+
+    project_context = ""
+    if project.tech_stack:
+        project_context = f"Tech stack: {', '.join(project.tech_stack)}"
+
+    system_instruction, user_prompt = build_prompt(
+        user_message=message,
+        retrieved_chunks=retrieved_chunks,
+        recent_history=recent_history,
+        project_name=project.name,
+        project_context=project_context,
+        structured_facts=structured_facts,
+    )
+
+    return query_embedding, retrieved_chunks, structured_facts, system_instruction, user_prompt
 
 
-async def _extract_and_store_facts(
-    project_id: uuid.UUID,
-    user_message: str,
-    response_text: str,
-) -> None:
-    """
-    Phase 2: Extract structured facts from the conversation turn.
-    Runs after the response is sent — non-blocking.
-    """
-    try:
-        from app.llm.fact_extractor import extract_facts
-        from app.memory.structured import store_fact
-
-        facts = await extract_facts(user_message, response_text)
-
-        if facts:
-            factory = get_session_factory()
-            async with factory() as db:
-                for fact_data in facts:
-                    await store_fact(
-                        db=db,
-                        project_id=project_id,
-                        fact_type=fact_data["fact_type"],
-                        key=fact_data["key"],
-                        value=fact_data["value"],
-                        source="conversation",
-                        confidence=fact_data["confidence"],
-                    )
-                await db.commit()
-
-            logger.info("facts_extracted_from_chat", project_id=str(project_id), count=len(facts))
-    except Exception as e:
-        # Non-blocking — fact extraction failures shouldn't break chat
-        logger.warning("fact_extraction_failed", error=str(e)[:200])
-
-
-async def _store_episodes_and_embed(
+async def _store_turn_episodes(
     project_id: uuid.UUID,
     session_id: uuid.UUID,
     user_message: str,
     response_text: str,
-    query_embedding: list[float] | None,
-) -> None:
-    """Store both turns in DB + Qdrant in a single short DB session."""
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """Commit both conversation turns quickly in one short transactional DB session."""
     factory = get_session_factory()
     async with factory() as db:
-        # Store user episode
-        user_episode = await store_episode(
+        user_ep = await store_episode(
             db=db,
             project_id=project_id,
             session_id=session_id,
@@ -161,9 +126,7 @@ async def _store_episodes_and_embed(
             content=user_message,
             token_count=len(user_message) // 4,
         )
-
-        # Store assistant episode
-        assistant_episode = await store_episode(
+        assistant_ep = await store_episode(
             db=db,
             project_id=project_id,
             session_id=session_id,
@@ -171,44 +134,102 @@ async def _store_episodes_and_embed(
             content=response_text,
             token_count=len(response_text) // 4,
         )
+        await db.commit()
+        return user_ep.id, assistant_ep.id
 
-        # Embed and upsert user message if we have an embedding
+
+async def _finalize_chat_turn_background(
+    project_id: uuid.UUID,
+    session_id: uuid.UUID,
+    user_episode_id: uuid.UUID,
+    assistant_episode_id: uuid.UUID,
+    user_message: str,
+    response_text: str,
+    query_embedding: list[float] | None,
+) -> None:
+    """
+    Post-response background work: embed assistant reply, extract structured facts,
+    batch-upsert vectors to Qdrant, and persist embedding_ids + extracted facts.
+    """
+    try:
+        from app.llm.fact_extractor import extract_facts
+
+        response_embedding, extracted_facts = await asyncio.gather(
+            generate_embedding(response_text),
+            extract_facts(user_message, response_text),
+        )
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        qdrant_items = []
+        user_point_id = None
+        assistant_point_id = None
+
         if query_embedding:
-            user_point_id = str(user_episode.id).replace("-", "")
-            await upsert_embedding(
-                project_id=project_id,
-                point_id=user_point_id,
-                vector=query_embedding,
-                payload={
+            user_point_id = str(user_episode_id).replace("-", "")
+            qdrant_items.append((
+                user_point_id,
+                query_embedding,
+                {
                     "content": user_message,
                     "role": "user",
                     "source_type": "conversation",
                     "session_id": str(session_id),
-                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "created_at": now_iso,
                 },
-            )
-            user_episode.embedding_id = user_point_id
+            ))
 
-        # Embed assistant response (separate Gemini API call — but DB session is
-        # still fresh here, this is fine as embed_content is fast ~1-2s)
-        response_embedding = await generate_embedding(response_text)
         if response_embedding:
-            assistant_point_id = str(assistant_episode.id).replace("-", "")
-            await upsert_embedding(
-                project_id=project_id,
-                point_id=assistant_point_id,
-                vector=response_embedding,
-                payload={
+            assistant_point_id = str(assistant_episode_id).replace("-", "")
+            qdrant_items.append((
+                assistant_point_id,
+                response_embedding,
+                {
                     "content": response_text,
                     "role": "assistant",
                     "source_type": "conversation",
                     "session_id": str(session_id),
-                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "created_at": now_iso,
                 },
-            )
-            assistant_episode.embedding_id = assistant_point_id
+            ))
 
-        await db.commit()
+        if qdrant_items:
+            await upsert_embeddings_batch(project_id, qdrant_items)
+
+        if user_point_id or assistant_point_id or extracted_facts:
+            factory = get_session_factory()
+            async with factory() as db:
+                # Skip writes if project was already deleted
+                proj_res = await db.execute(
+                    select(Project.id).where(
+                        Project.id == project_id,
+                        Project.status != "deleted",
+                    )
+                )
+                if not proj_res.scalar_one_or_none():
+                    return
+
+                if user_point_id:
+                    await db.execute(
+                        update(MemoryEpisode)
+                        .where(MemoryEpisode.id == user_episode_id)
+                        .values(embedding_id=user_point_id)
+                    )
+                if assistant_point_id:
+                    await db.execute(
+                        update(MemoryEpisode)
+                        .where(MemoryEpisode.id == assistant_episode_id)
+                        .values(embedding_id=assistant_point_id)
+                    )
+                if extracted_facts:
+                    await store_facts_batch(
+                        db=db,
+                        project_id=project_id,
+                        facts_data=extracted_facts,
+                        source="conversation",
+                    )
+                await db.commit()
+    except Exception as e:
+        logger.warning("chat_background_finalize_failed", project_id=str(project_id), error=str(e)[:200])
 
 
 @router.post(
@@ -219,52 +240,18 @@ async def _store_episodes_and_embed(
 async def chat(
     project_id: uuid.UUID,
     payload: ChatMessage,
+    background_tasks: BackgroundTasks,
     user_id: str = Depends(get_current_user_id),
 ):
     """
     Send a message to the project's AI assistant.
-    Non-streaming endpoint — returns the full response.
-
-    Phase 2 Flow (Architecture.md §2.1):
-    1. Validate project access (short DB session)
-    2. Embed the query (Gemini API — no DB held)
-    3. Hybrid retrieve: semantic + BM25 with RRF (short DB session for BM25)
-    4. Get recent history + structured facts (short DB sessions)
-    5. Build prompt + generate LLM response (Gemini API — no DB held)
-    6. Store both turns + embed for future retrieval (short DB session)
-    7. Extract facts from this turn (non-blocking, short DB session)
+    Parallelizes retrieval, commits conversation turns cleanly, and runs
+    vector upserts + fact extraction in the background after returning.
     """
-    # Step 1: Validate project access (short DB session, then released)
-    project = await _validate_project_access(project_id, user_id)
-
     session_id = payload.session_id or uuid.uuid4()
 
-    # Step 2: Embed the query (Gemini API — no DB connection needed)
-    query_embedding = await generate_query_embedding(payload.message)
-
-    # Step 3: Hybrid retrieval (semantic + BM25 with RRF fusion; falls back to BM25 if embedding fails)
-    retrieved_chunks = await _retrieve_hybrid(
-        project_id=project_id,
-        query_embedding=query_embedding,
-        query_text=payload.message,
-    )
-
-    # Step 4: Get recent history + structured facts (short DB sessions)
-    recent_history = await _get_recent_history(project_id, session_id)
-    structured_facts = await _get_structured_facts(project_id)
-
-    # Step 5: Build prompt and generate response (Gemini API — no DB held)
-    project_context = ""
-    if project.tech_stack:
-        project_context = f"Tech stack: {', '.join(project.tech_stack)}"
-
-    system_instruction, user_prompt = build_prompt(
-        user_message=payload.message,
-        retrieved_chunks=retrieved_chunks,
-        recent_history=recent_history,
-        project_name=project.name,
-        project_context=project_context,
-        structured_facts=structured_facts,
+    query_embedding, retrieved_chunks, structured_facts, system_instruction, user_prompt = (
+        await _prepare_chat_inputs(project_id, user_id, session_id, payload.message)
     )
 
     try:
@@ -294,24 +281,25 @@ async def chat(
             },
         )
 
-    # Step 6: Store both turns in DB + embed for Qdrant (short DB session)
     try:
-        await _store_episodes_and_embed(
+        user_ep_id, assistant_ep_id = await _store_turn_episodes(
             project_id=project_id,
             session_id=session_id,
             user_message=payload.message,
             response_text=response_text,
-            query_embedding=query_embedding,
+        )
+        background_tasks.add_task(
+            _finalize_chat_turn_background,
+            project_id,
+            session_id,
+            user_ep_id,
+            assistant_ep_id,
+            payload.message,
+            response_text,
+            query_embedding,
         )
     except Exception as e:
-        # Memory storage failure shouldn't block the response
         logger.error("chat_storage_error", error=str(e)[:200])
-
-    # Step 7 (Phase 2): Extract facts from this turn (non-blocking)
-    try:
-        await _extract_and_store_facts(project_id, payload.message, response_text)
-    except Exception as e:
-        logger.warning("chat_fact_extraction_error", error=str(e)[:200])
 
     logger.info(
         "chat_complete",
@@ -339,77 +327,20 @@ async def chat_stream(
 ):
     """
     SSE streaming chat endpoint.
-    Streams the AI response token-by-token via Server-Sent Events.
-    After streaming completes, stores both turns in memory + extracts facts.
+    Parallelizes retrieval, streams tokens immediately, commits turns after stream,
+    and runs Qdrant embedding + fact extraction in the background.
     """
-    # Validate project (short DB session)
-    project = await _validate_project_access(project_id, user_id)
-
     session_id = payload.session_id or uuid.uuid4()
 
-    # Hybrid retrieval (no DB held during Gemini calls, short session for BM25)
-    query_embedding = await generate_query_embedding(payload.message)
-    retrieved_chunks = await _retrieve_hybrid(
-        project_id=project_id,
-        query_embedding=query_embedding,
-        query_text=payload.message,
+    query_embedding, retrieved_chunks, _, system_instruction, user_prompt = (
+        await _prepare_chat_inputs(project_id, user_id, session_id, payload.message)
     )
-
-    # Get recent history + structured facts (short DB sessions)
-    recent_history = await _get_recent_history(project_id, session_id)
-    structured_facts = await _get_structured_facts(project_id)
-
-    project_context = ""
-    if project.tech_stack:
-        project_context = f"Tech stack: {', '.join(project.tech_stack)}"
-
-    system_instruction, user_prompt = build_prompt(
-        user_message=payload.message,
-        retrieved_chunks=retrieved_chunks,
-        recent_history=recent_history,
-        project_name=project.name,
-        project_context=project_context,
-        structured_facts=structured_facts,
-    )
-
-    # Store user message (short DB session)
-    try:
-        factory = get_session_factory()
-        async with factory() as db:
-            user_episode = await store_episode(
-                db=db,
-                project_id=project_id,
-                session_id=session_id,
-                role="user",
-                content=payload.message,
-                token_count=len(payload.message) // 4,
-            )
-
-            if query_embedding:
-                user_point_id = str(user_episode.id).replace("-", "")
-                await upsert_embedding(
-                    project_id=project_id,
-                    point_id=user_point_id,
-                    vector=query_embedding,
-                    payload={
-                        "content": payload.message,
-                        "role": "user",
-                        "source_type": "conversation",
-                        "session_id": str(session_id),
-                        "created_at": datetime.now(timezone.utc).isoformat(),
-                    },
-                )
-
-            await db.commit()
-    except Exception as e:
-        logger.error("stream_user_store_error", error=str(e)[:200])
 
     async def event_generator():
         """Generate SSE events from Gemini streaming response."""
         full_response = []
 
         try:
-            # Send session metadata first
             yield {
                 "event": "metadata",
                 "data": json.dumps({
@@ -418,7 +349,6 @@ async def chat_stream(
                 }),
             }
 
-            # Stream response chunks
             async for chunk in generate_response_stream(
                 prompt=user_prompt,
                 system_instruction=system_instruction,
@@ -429,46 +359,31 @@ async def chat_stream(
                     "data": json.dumps({"text": chunk}),
                 }
 
-            # After streaming completes, store the full response
             complete_response = "".join(full_response)
 
-            factory = get_session_factory()
-            async with factory() as post_db:
-                assistant_episode = await store_episode(
-                    db=post_db,
+            try:
+                user_ep_id, assistant_ep_id = await _store_turn_episodes(
                     project_id=project_id,
                     session_id=session_id,
-                    role="assistant",
-                    content=complete_response,
-                    token_count=len(complete_response) // 4,
+                    user_message=payload.message,
+                    response_text=complete_response,
                 )
-
-                # Embed for future retrieval
-                resp_embedding = await generate_embedding(complete_response)
-                if resp_embedding:
-                    assistant_point_id = str(assistant_episode.id).replace("-", "")
-                    await upsert_embedding(
-                        project_id=project_id,
-                        point_id=assistant_point_id,
-                        vector=resp_embedding,
-                        payload={
-                            "content": complete_response,
-                            "role": "assistant",
-                            "source_type": "conversation",
-                            "session_id": str(session_id),
-                            "created_at": datetime.now(timezone.utc).isoformat(),
-                        },
+                task = asyncio.create_task(
+                    _finalize_chat_turn_background(
+                        project_id,
+                        session_id,
+                        user_ep_id,
+                        assistant_ep_id,
+                        payload.message,
+                        complete_response,
+                        query_embedding,
                     )
+                )
+                _background_tasks_refs.add(task)
+                task.add_done_callback(_background_tasks_refs.discard)
+            except Exception as store_err:
+                logger.error("stream_store_error", error=str(store_err)[:200])
 
-                await post_db.commit()
-
-            # Phase 2: Extract facts (non-blocking)
-            try:
-                await _extract_and_store_facts(project_id, payload.message, complete_response)
-            except Exception:
-                pass  # Non-blocking
-
-            # Send completion event
             yield {
                 "event": "done",
                 "data": json.dumps({

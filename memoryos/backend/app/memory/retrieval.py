@@ -133,18 +133,17 @@ async def retrieve_context(
     db=None,
     top_k: int | None = None,
     token_budget: int | None = None,
+    preloaded_docs: list[dict] | None = None,
 ) -> list[dict]:
     """
     Retrieve relevant memory chunks for a query.
 
     Phase 2 hybrid strategy:
     1. Semantic search (Qdrant) → scored results (when query_vector available)
-    2. BM25 keyword search → scored results (if db session provided)
+    2. BM25 keyword search → scored results (from preloaded_docs or DB session)
     3. RRF fusion: merge both ranked lists
     4. Re-rank: rrf_score * 0.5 + recency * 0.3 + source_type_boost * 0.2
     5. Top-K, enforce token budget
-
-    Falls back to semantic-only if db is None, or BM25-only if query_vector is None.
 
     Returns list of chunks with content, score, source_type.
     """
@@ -162,19 +161,28 @@ async def retrieve_context(
             score_threshold=0.25,
         )
 
-    # Step 2: BM25 keyword search (if DB session available)
+    # Step 2: BM25 keyword search (prefer preloaded docs to skip duplicate DB/Qdrant fetches)
     bm25_results = []
-    if db is not None and query_text:
-        try:
-            from app.memory.bm25_search import bm25_search_project
-            bm25_results = await bm25_search_project(
-                db=db,
-                project_id=project_id,
-                query=query_text,
-                top_k=top_k * 2,
-            )
-        except Exception as e:
-            logger.warning("bm25_search_error", error=str(e)[:150])
+    if query_text:
+        if preloaded_docs is not None:
+            try:
+                from app.memory.bm25_search import bm25_search, build_bm25_index
+                index, valid_docs = build_bm25_index(preloaded_docs)
+                if index is not None:
+                    bm25_results = bm25_search(index, valid_docs, query_text, top_k=top_k * 2)
+            except Exception as e:
+                logger.warning("bm25_preloaded_search_error", error=str(e)[:150])
+        elif db is not None:
+            try:
+                from app.memory.bm25_search import bm25_search_project
+                bm25_results = await bm25_search_project(
+                    db=db,
+                    project_id=project_id,
+                    query=query_text,
+                    top_k=top_k * 2,
+                )
+            except Exception as e:
+                logger.warning("bm25_search_error", error=str(e)[:150])
 
     # Step 3: Fuse results
     if bm25_results and semantic_results:
