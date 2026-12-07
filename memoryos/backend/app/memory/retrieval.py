@@ -128,7 +128,7 @@ def _rrf_fuse(
 
 async def retrieve_context(
     project_id: uuid.UUID,
-    query_vector: list[float],
+    query_vector: list[float] | None,
     query_text: str = "",
     db=None,
     top_k: int | None = None,
@@ -138,13 +138,13 @@ async def retrieve_context(
     Retrieve relevant memory chunks for a query.
 
     Phase 2 hybrid strategy:
-    1. Semantic search (Qdrant) → scored results
+    1. Semantic search (Qdrant) → scored results (when query_vector available)
     2. BM25 keyword search → scored results (if db session provided)
     3. RRF fusion: merge both ranked lists
     4. Re-rank: rrf_score * 0.5 + recency * 0.3 + source_type_boost * 0.2
     5. Top-K, enforce token budget
 
-    Falls back to semantic-only if db is None (backward compatible with Phase 1).
+    Falls back to semantic-only if db is None, or BM25-only if query_vector is None.
 
     Returns list of chunks with content, score, source_type.
     """
@@ -153,12 +153,14 @@ async def retrieve_context(
     token_budget = token_budget or settings.context_token_budget
 
     # Step 1: Semantic search (Qdrant)
-    semantic_results = await search_similar(
-        project_id=project_id,
-        query_vector=query_vector,
-        top_k=top_k * 2,  # Fetch extra for re-ranking headroom
-        score_threshold=0.25,
-    )
+    semantic_results = []
+    if query_vector:
+        semantic_results = await search_similar(
+            project_id=project_id,
+            query_vector=query_vector,
+            top_k=top_k * 2,  # Fetch extra for re-ranking headroom
+            score_threshold=0.25,
+        )
 
     # Step 2: BM25 keyword search (if DB session available)
     bm25_results = []
@@ -175,8 +177,12 @@ async def retrieve_context(
             logger.warning("bm25_search_error", error=str(e)[:150])
 
     # Step 3: Fuse results
-    if bm25_results:
+    if bm25_results and semantic_results:
         fused = _rrf_fuse(semantic_results, bm25_results)
+    elif bm25_results:
+        for rank, doc in enumerate(bm25_results):
+            doc["rrf_score"] = 1.0 / (RRF_K + rank + 1)
+        fused = bm25_results
     elif semantic_results:
         # Fallback: semantic only (assign pseudo-RRF scores)
         for rank, doc in enumerate(semantic_results):

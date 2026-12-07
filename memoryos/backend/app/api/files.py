@@ -19,6 +19,7 @@ from app.db.session import get_db
 from app.llm.fact_extractor import extract_facts_from_file
 from app.memory.file_processor import (
     _validate_file,
+    check_existing_file,
     process_file_upload,
 )
 from app.memory.structured import store_fact
@@ -74,8 +75,13 @@ async def upload_file(
             },
         )
 
-    # Store in Supabase Storage (or local fallback)
-    file_path = f"{project_id}/{filename}"
+    # Check existing version first so we preserve old storage versions and can compute an AI diff
+    existing = await check_existing_file(db, project_id, filename)
+    next_version = (existing.version + 1) if existing else 1
+    file_path = f"{project_id}/v{next_version}/{filename}"
+    previous_content: Optional[str] = None
+
+    # Store in Supabase Storage (with previous-version fetch + versioned key)
     try:
         settings = get_settings()
         from supabase import create_client
@@ -90,7 +96,17 @@ async def upload_file(
                 options={"public": False},
             )
 
-        # Upload (upsert to handle re-uploads)
+        # Fetch previous content before writing new version (if re-upload)
+        if existing and existing.file_path and not existing.file_path.startswith("local/"):
+            try:
+                old_bytes = supabase_client.storage.from_(settings.supabase_storage_bucket).download(
+                    existing.file_path
+                )
+                previous_content = old_bytes.decode("utf-8", errors="replace")
+            except Exception as prev_err:
+                logger.warning("previous_version_download_failed", error=str(prev_err)[:150])
+
+        # Upload to versioned path so every version stays downloadable
         supabase_client.storage.from_(settings.supabase_storage_bucket).upload(
             path=file_path,
             file=file_content,
@@ -99,15 +115,17 @@ async def upload_file(
     except Exception as e:
         logger.warning("supabase_storage_error", error=str(e)[:200])
         # Continue without storage — metadata and embeddings still work
-        file_path = f"local/{project_id}/{filename}"
+        file_path = f"local/{project_id}/v{next_version}/{filename}"
 
-    # Process: chunk, embed, version
+    # Process: chunk, embed, version, and generate AI diff if previous content exists
     file_record, is_new_version, diff_summary = await process_file_upload(
         db=db,
         project_id=project_id,
         filename=filename,
         file_content=file_content,
         file_path=file_path,
+        previous_content=previous_content,
+        existing=existing,
     )
 
     # Extract facts from file content (non-blocking)

@@ -112,7 +112,7 @@ export default function RegisterPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div style={{ marginBottom: '18px' }}>
               <label htmlFor="register-name" style={labelStyle}>Full Name</label>
               <input id="register-name" type="text" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Pulkit Chugh" style={inputStyle}

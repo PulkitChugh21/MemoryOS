@@ -1,0 +1,192 @@
+"""
+MemoryOS Backend — Unit & API Integration Tests (Phase 1 + Phase 2)
+Run: python -m unittest discover -s tests -v
+"""
+
+import os
+import unittest
+import uuid
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from app.core.security import hash_password
+from app.db.models import User
+from app.db.session import get_db
+from app.main import app
+from app.memory.bm25_search import bm25_search, build_bm25_index
+from app.memory.file_processor import chunk_text
+from app.memory.retrieval import _rrf_fuse, retrieve_context
+from app.schemas import ChangePassword, UserRegister
+
+
+class TestSchemasAndValidation(unittest.TestCase):
+    """Verify registration and password schema validation rules."""
+
+    def setUp(self):
+        self._prev_skip = os.environ.get("SKIP_EMAIL_DELIVERABILITY_CHECK")
+        os.environ["SKIP_EMAIL_DELIVERABILITY_CHECK"] = "true"
+
+    def tearDown(self):
+        if self._prev_skip is None:
+            os.environ.pop("SKIP_EMAIL_DELIVERABILITY_CHECK", None)
+        else:
+            os.environ["SKIP_EMAIL_DELIVERABILITY_CHECK"] = self._prev_skip
+
+    def test_valid_registration_normalizes_email_and_name(self):
+        payload = UserRegister(
+            email="  User.Name@Example.COM ",
+            name="  Pulkit Chugh  ",
+            password="StrongPass1",
+        )
+        self.assertEqual(payload.email, "user.name@example.com")
+        self.assertEqual(payload.name, "Pulkit Chugh")
+
+    def test_rejects_weak_passwords(self):
+        for bad_pw in ["short1A", "alllowercase1", "ALLUPPERCASE1", "NoDigitsHere"]:
+            with self.assertRaises(ValidationError):
+                UserRegister(email="valid@gmail.com", name="Test User", password=bad_pw)
+
+    def test_rejects_short_or_blank_name(self):
+        for bad_name in ["", " ", "A"]:
+            with self.assertRaises(ValidationError):
+                UserRegister(email="valid@gmail.com", name=bad_name, password="StrongPass1")
+
+    def test_change_password_enforces_complexity(self):
+        with self.assertRaises(ValidationError):
+            ChangePassword(current_password="OldPass1", new_password="weak")
+
+
+class TestChunkingAndRetrieval(unittest.IsolatedAsyncioTestCase):
+    """Verify Phase 2 chunking, BM25 keyword search, and RRF hybrid retrieval."""
+
+    def test_chunk_text_overlapping_and_termination(self):
+        self.assertEqual(chunk_text(""), [])
+        self.assertEqual(chunk_text("short text", chunk_size_chars=100), ["short text"])
+
+        long_text = "\n".join(f"Line {i}: MemoryOS persistent workspace line content." for i in range(120))
+        chunks = chunk_text(long_text, chunk_size_chars=400, overlap_chars=80)
+        self.assertGreater(len(chunks), 3)
+        self.assertTrue(all(len(c) > 0 for c in chunks))
+
+    def test_bm25_search_ranks_matching_docs(self):
+        docs = [
+            {"id": "1", "content": "FastAPI backend uses SQLAlchemy async and PgBouncer."},
+            {"id": "2", "content": "Frontend uses React 18 and Vite with Zustand."},
+            {"id": "3", "content": "Qdrant Cloud stores 3072-dim embeddings."},
+        ]
+        index, valid = build_bm25_index(docs)
+        self.assertIsNotNone(index)
+        hits = bm25_search(index, valid, "PgBouncer SQLAlchemy")
+        self.assertEqual(hits[0]["id"], "1")
+
+    async def test_rrf_fusion_and_bm25_fallback_when_vector_none(self):
+        sem = [
+            {"id": "doc-a", "content": "alpha decision", "source_type": "conversation", "created_at": datetime.now(timezone.utc).isoformat()},
+            {"id": "doc-b", "content": "beta decision", "source_type": "file", "filename": "spec.md", "created_at": datetime.now(timezone.utc).isoformat()},
+        ]
+        bm25 = [
+            {"id": "doc-b", "content": "beta decision", "source_type": "file", "filename": "spec.md", "created_at": datetime.now(timezone.utc).isoformat()},
+        ]
+        fused = _rrf_fuse(sem, bm25)
+        self.assertEqual(fused[0]["id"], "doc-b")
+        self.assertEqual(fused[0]["filename"], "spec.md")
+
+        # Verify retrieve_context runs BM25 even when query_vector is None
+        with patch("app.memory.bm25_search.bm25_search_project", new=AsyncMock(return_value=bm25)):
+            results = await retrieve_context(
+                project_id=uuid.uuid4(),
+                query_vector=None,
+                query_text="spec.md beta",
+                db=MagicMock(),
+            )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["filename"], "spec.md")
+
+
+class TestAuthAndHealthEndpoints(unittest.TestCase):
+    """Verify API error formatting, specific auth messages, and health endpoints."""
+
+    def setUp(self):
+        self._prev_skip = os.environ.get("SKIP_EMAIL_DELIVERABILITY_CHECK")
+        os.environ["SKIP_EMAIL_DELIVERABILITY_CHECK"] = "true"
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+        if self._prev_skip is None:
+            os.environ.pop("SKIP_EMAIL_DELIVERABILITY_CHECK", None)
+        else:
+            os.environ["SKIP_EMAIL_DELIVERABILITY_CHECK"] = self._prev_skip
+
+    def test_health_phase2_and_debug_routes_removed(self):
+        res = self.client.get("/api/v1/health")
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["phase"], 2)
+        self.assertEqual(body["version"], "0.2.0")
+
+        # Sensitive debug/DDL routes must not exist publicly
+        self.assertEqual(self.client.get("/api/v1/health/users").status_code, 404)
+        self.assertEqual(self.client.get("/api/v1/health/migrate-phase2").status_code, 404)
+
+    def test_login_specific_error_messages(self):
+        # 1. User not found
+        db_none = MagicMock()
+        result_none = MagicMock()
+        result_none.scalar_one_or_none.return_value = None
+        db_none.execute = AsyncMock(return_value=result_none)
+
+        async def override_none():
+            yield db_none
+
+        app.dependency_overrides[get_db] = override_none
+        r = self.client.post("/api/v1/auth/login", json={"email": "missing@example.com", "password": "Password1"})
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(r.json()["detail"]["error"]["message"], "No account found with this email address.")
+
+        # 2. Wrong password for existing user
+        user = User(
+            id=uuid.uuid4(),
+            email="existing@example.com",
+            name="Existing",
+            hashed_password=hash_password("CorrectPass1"),
+            is_active=True,
+            created_at=datetime.now(timezone.utc),
+        )
+        result_user = MagicMock()
+        result_user.scalar_one_or_none.return_value = user
+        db_user = MagicMock()
+        db_user.execute = AsyncMock(return_value=result_user)
+
+        async def override_user():
+            yield db_user
+
+        app.dependency_overrides[get_db] = override_user
+        r_bad_pw = self.client.post("/api/v1/auth/login", json={"email": "existing@example.com", "password": "WrongPassword1"})
+        self.assertEqual(r_bad_pw.status_code, 401)
+        self.assertEqual(r_bad_pw.json()["detail"]["error"]["message"], "Incorrect password. Please try again.")
+
+        # 3. Correct credentials succeed (case-insensitive email)
+        r_ok = self.client.post("/api/v1/auth/login", json={"email": "EXISTING@example.com", "password": "CorrectPass1"})
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertIn("access_token", r_ok.json())
+
+        # 4. DB failure returns clean 503 without leaking stack traces
+        db_err = MagicMock()
+        db_err.execute = AsyncMock(side_effect=RuntimeError("secret connection detail"))
+
+        async def override_err():
+            yield db_err
+
+        app.dependency_overrides[get_db] = override_err
+        r_db = self.client.post("/api/v1/auth/login", json={"email": "existing@example.com", "password": "CorrectPass1"})
+        self.assertEqual(r_db.status_code, 503)
+        self.assertEqual(r_db.json()["detail"]["error"]["code"], "DATABASE_ERROR")
+        self.assertEqual(r_db.json()["detail"]["error"]["details"], {})
+
+
+if __name__ == "__main__":
+    unittest.main()

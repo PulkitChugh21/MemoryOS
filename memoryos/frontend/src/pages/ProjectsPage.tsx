@@ -33,6 +33,7 @@ export default function ProjectsPage() {
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [modalError, setModalError] = useState('');
   const [profileName, setProfileName] = useState('');
   const [profileEmail, setProfileEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -67,11 +68,14 @@ export default function ProjectsPage() {
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
+    setModalError('');
     try {
-      await projectsApi.create({ name: newName, description: newDesc, project_type: newType });
+      await projectsApi.create({ name: newName.trim(), description: newDesc.trim(), project_type: newType });
       setShowCreate(false); setNewName(''); setNewDesc('');
       loadProjects();
-    } catch (err) { console.error('Failed to create project', err); }
+    } catch (err: any) {
+      setModalError(err.response?.data?.detail?.error?.message || 'Failed to create project.');
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -85,11 +89,22 @@ export default function ProjectsPage() {
   const handleRename = async (e: FormEvent) => {
     e.preventDefault();
     if (!editingProject) return;
+    setModalError('');
     try {
-      await projectsApi.update(editingProject.id, { name: editName, description: editDesc });
+      await projectsApi.update(editingProject.id, { name: editName.trim(), description: editDesc.trim() });
       setEditingProject(null);
       loadProjects();
-    } catch (err) { console.error('Failed to update project', err); }
+    } catch (err: any) {
+      setModalError(err.response?.data?.detail?.error?.message || 'Failed to update project.');
+    }
+  };
+
+  const extractApiError = (err: any, fallback: string) => {
+    const detail = err.response?.data?.detail;
+    if (Array.isArray(detail) && detail.length > 0) {
+      return String(detail[0]?.msg || fallback).replace(/^Value error,\s*/i, '');
+    }
+    return detail?.error?.message || err.response?.data?.error?.message || fallback;
   };
 
   const handleUpdateProfile = async (e: FormEvent) => {
@@ -102,7 +117,7 @@ export default function ProjectsPage() {
       useAuthStore.setState({ user: data });
       setTimeout(() => setProfileMsg(''), 3000);
     } catch (err: any) {
-      setProfileMsg(err.response?.data?.detail?.error?.message || 'Update failed');
+      setProfileMsg(extractApiError(err, 'Update failed'));
     }
   };
 
@@ -114,7 +129,7 @@ export default function ProjectsPage() {
       setCurrentPassword(''); setNewPassword('');
       setTimeout(() => setProfileMsg(''), 3000);
     } catch (err: any) {
-      setProfileMsg(err.response?.data?.detail?.error?.message || 'Password change failed');
+      setProfileMsg(extractApiError(err, 'Password change failed'));
     }
   };
 
@@ -144,7 +159,7 @@ export default function ProjectsPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div className="pulse pulse--recall" style={{ width: '10px', height: '10px' }} />
           <span style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 700, color: 'var(--color-text-primary)' }}>MemoryOS</span>
-          <span className="badge badge--recall" style={{ marginLeft: '8px' }}>Phase 1</span>
+          <span className="badge badge--recall" style={{ marginLeft: '8px' }}>Phase 2</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }} ref={menuRef}>
           <button
@@ -189,7 +204,7 @@ export default function ProjectsPage() {
               {projects.length} workspace{projects.length !== 1 ? 's' : ''} with persistent AI memory
             </p>
           </div>
-          <button id="create-project-button" onClick={() => setShowCreate(true)} className="btn-primary" style={{ padding: '12px 24px', fontSize: '15px', flexShrink: 0 }}>
+          <button id="create-project-button" onClick={() => { setModalError(''); setShowCreate(true); }} className="btn-primary" style={{ padding: '12px 24px', fontSize: '15px', flexShrink: 0 }}>
             + New Project
           </button>
         </div>
@@ -267,9 +282,14 @@ export default function ProjectsPage() {
 
       {/* Create Project Modal */}
       {showCreate && (
-        <div className="modal-overlay" onClick={() => setShowCreate(false)}>
+        <div className="modal-overlay" onClick={() => { setModalError(''); setShowCreate(false); }}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '22px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '24px' }}>New Project</h2>
+            {modalError && (
+              <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', fontSize: '13px', background: 'rgba(232, 97, 123, 0.08)', border: '1px solid rgba(232, 97, 123, 0.25)', color: 'var(--color-conflict)' }}>
+                {modalError}
+              </div>
+            )}
             <form onSubmit={handleCreate}>
               <div style={{ marginBottom: '18px' }}>
                 <label htmlFor="project-name-input" style={labelStyle}>Project Name</label>
@@ -298,9 +318,14 @@ export default function ProjectsPage() {
 
       {/* Rename Project Modal */}
       {editingProject && (
-        <div className="modal-overlay" onClick={() => setEditingProject(null)}>
+        <div className="modal-overlay" onClick={() => { setModalError(''); setEditingProject(null); }}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '22px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '24px' }}>Edit Project</h2>
+            {modalError && (
+              <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', fontSize: '13px', background: 'rgba(232, 97, 123, 0.08)', border: '1px solid rgba(232, 97, 123, 0.25)', color: 'var(--color-conflict)' }}>
+                {modalError}
+              </div>
+            )}
             <form onSubmit={handleRename}>
               <div style={{ marginBottom: '18px' }}>
                 <label style={labelStyle}>Project Name</label>
@@ -342,7 +367,12 @@ export default function ProjectsPage() {
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '22px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '24px' }}>Profile Settings</h2>
 
             {profileMsg && (
-              <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', fontSize: '13px', background: profileMsg.includes('failed') || profileMsg.includes('incorrect') ? 'rgba(232, 97, 123, 0.08)' : 'rgba(74, 222, 128, 0.08)', color: profileMsg.includes('failed') || profileMsg.includes('incorrect') ? 'var(--color-conflict)' : 'var(--color-healthy)', border: '1px solid rgba(79, 209, 197, 0.1)' }}>
+              <div style={{
+                marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', fontSize: '13px',
+                background: (profileMsg === 'Profile updated!' || profileMsg === 'Password changed!') ? 'rgba(74, 222, 128, 0.08)' : 'rgba(232, 97, 123, 0.08)',
+                color: (profileMsg === 'Profile updated!' || profileMsg === 'Password changed!') ? 'var(--color-healthy)' : 'var(--color-conflict)',
+                border: '1px solid rgba(79, 209, 197, 0.1)',
+              }}>
                 {profileMsg}
               </div>
             )}

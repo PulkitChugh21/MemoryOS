@@ -165,7 +165,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div style={{ marginBottom: '20px' }}>
               <label htmlFor="login-email" style={labelStyle}>Email</label>
               <input
@@ -189,7 +189,6 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={8}
                 placeholder="••••••••"
                 style={inputStyle}
                 onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(79, 209, 197, 0.1)'; }}

@@ -48,11 +48,16 @@ function extractErrorMessage(err: any, fallback: string): string {
     const errors = err.response.data?.detail;
     if (Array.isArray(errors) && errors.length > 0) {
       const field = errors[0]?.loc?.slice(-1)[0] || 'input';
-      const msg = errors[0]?.msg || 'Invalid value';
+      const rawMsg = String(errors[0]?.msg || 'Invalid value').replace(/^Value error,\s*/i, '');
       const fieldLabels: Record<string, string> = {
-        email: 'Email', password: 'Password', name: 'Name',
+        email: 'Email', password: 'Password', name: 'Name', new_password: 'New Password',
       };
-      return `${fieldLabels[field] || field}: ${msg}`;
+      // Avoid duplicate prefixes when our custom validator message already starts with the field label
+      const label = fieldLabels[field] || String(field);
+      if (rawMsg.toLowerCase().startsWith(label.toLowerCase())) {
+        return rawMsg;
+      }
+      return `${label}: ${rawMsg}`;
     }
     return 'Invalid input. Please check your details.';
   }

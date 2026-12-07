@@ -7,7 +7,8 @@ Includes user profile management: update, delete, change password.
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
@@ -46,12 +47,26 @@ async def register(
     """
     Register a new user account.
     Returns a JWT access token on success.
+    Accounts persist permanently until explicitly deleted via DELETE /auth/me.
     """
-    # Check if email already exists
-    result = await db.execute(
-        select(User).where(User.email == payload.email)
-    )
-    existing = result.scalar_one_or_none()
+    try:
+        # Case-insensitive email uniqueness check
+        result = await db.execute(
+            select(User).where(func.lower(User.email) == payload.email.lower())
+        )
+        existing = result.scalar_one_or_none()
+    except Exception as e:
+        logger.error("register_db_error", email=payload.email, error_type=type(e).__name__, error=str(e)[:300])
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": {
+                    "code": "DATABASE_ERROR",
+                    "message": "Unable to reach the database. Please try again in a moment.",
+                    "details": {},
+                }
+            },
+        )
 
     if existing:
         raise HTTPException(
@@ -68,12 +83,36 @@ async def register(
     # Create user
     user = User(
         id=uuid.uuid4(),
-        email=payload.email,
+        email=payload.email.lower(),
         name=payload.name,
         hashed_password=hash_password(payload.password),
     )
-    db.add(user)
-    await db.flush()
+    try:
+        db.add(user)
+        await db.flush()
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error": {
+                    "code": "EMAIL_EXISTS",
+                    "message": "An account with this email already exists.",
+                    "details": {},
+                }
+            },
+        )
+    except Exception as e:
+        logger.error("register_insert_error", email=payload.email, error_type=type(e).__name__, error=str(e)[:300])
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": {
+                    "code": "DATABASE_ERROR",
+                    "message": "Unable to create account right now. Please try again in a moment.",
+                    "details": {},
+                }
+            },
+        )
 
     # Generate token
     token = create_access_token(data={"sub": str(user.id)})
@@ -101,7 +140,7 @@ async def login(
     """
     try:
         result = await db.execute(
-            select(User).where(User.email == payload.email)
+            select(User).where(func.lower(User.email) == payload.email.lower())
         )
         user = result.scalar_one_or_none()
     except Exception as e:
@@ -113,8 +152,8 @@ async def login(
             detail={
                 "error": {
                     "code": "DATABASE_ERROR",
-                    "message": f"Database error: {error_type}. Please try again in a moment.",
-                    "details": {"debug": error_msg},
+                    "message": "Unable to reach the database right now. Please try again in a moment.",
+                    "details": {},
                 }
             },
         )
@@ -210,9 +249,9 @@ async def update_profile(
     update_data = payload.model_dump(exclude_unset=True)
 
     # Check email uniqueness if changing email
-    if "email" in update_data and update_data["email"] != user.email:
+    if "email" in update_data and update_data["email"].lower() != user.email.lower():
         existing = await db.execute(
-            select(User).where(User.email == update_data["email"])
+            select(User).where(func.lower(User.email) == update_data["email"].lower())
         )
         if existing.scalar_one_or_none():
             raise HTTPException(

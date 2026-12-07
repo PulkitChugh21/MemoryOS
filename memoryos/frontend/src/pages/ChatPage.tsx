@@ -33,6 +33,14 @@ interface Fact {
   is_stale: boolean;
 }
 
+interface SessionSummary {
+  session_id: string;
+  first_message: string;
+  started_at: string;
+  last_activity: string;
+  turn_count: number;
+}
+
 /** Cycling status messages shown while the AI is generating */
 const THINKING_PHRASES = [
   { icon: '🔍', text: 'Searching memory...' },
@@ -117,16 +125,17 @@ export default function ChatPage() {
   const [input, setInput] = useState('');
   const [stats, setStats] = useState<any>(null);
   const [facts, setFacts] = useState<Fact[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { messages, isLoading, error, sendMessage, clearChat } = useChatStore();
+  const { messages, sessionId, isLoading, error, sendMessage, clearChat, setSessionId, loadSession } = useChatStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (projectId) { loadProject(); loadStats(); loadFacts(); }
+    if (projectId) { loadProject(); loadStats(); loadFacts(); loadSessions(); }
     return () => clearChat();
   }, [projectId]);
 
@@ -151,6 +160,27 @@ export default function ChatPage() {
     } catch { /* silent — facts may not exist yet */ }
   };
 
+  const loadSessions = async () => {
+    try {
+      const { data } = await memoryApi.sessions(projectId!);
+      setSessions(data.sessions || []);
+    } catch { /* silent */ }
+  };
+
+  const handleOpenSession = async (targetSessionId: string) => {
+    try {
+      const { data } = await memoryApi.sessionDetail(projectId!, targetSessionId);
+      const loaded = (data.episodes || []).map((ep: any) => ({
+        id: ep.id,
+        role: ep.role as 'user' | 'assistant',
+        content: ep.content,
+        timestamp: ep.created_at,
+      }));
+      setSessionId(targetSessionId);
+      loadSession(loaded);
+    } catch { /* silent */ }
+  };
+
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
     if (!input.trim() || isLoading) return;
@@ -159,6 +189,7 @@ export default function ChatPage() {
     await sendMessage(projectId!, msg);
     loadStats();
     loadFacts(); // Refresh facts after each message (extraction may have added new ones)
+    loadSessions();
   };
 
   const handleFileUpload = async (file: File) => {
@@ -166,16 +197,22 @@ export default function ChatPage() {
     setUploadStatus(`Uploading ${file.name}...`);
     try {
       const { data } = await filesApi.upload(projectId!, file);
-      setUploadStatus(`✅ ${file.name} — ${data.chunks_embedded} chunks, ${data.facts_extracted} facts`);
+      const versionNote = data.is_new_version ? ` (v${data.file.version})` : '';
+      setUploadStatus(`✅ ${file.name}${versionNote} — ${data.chunks_embedded} chunks, ${data.facts_extracted} facts`);
       loadStats();
       loadFacts();
       setTimeout(() => setUploadStatus(''), 5000);
     } catch (e: any) {
-      const msg = e.response?.data?.error?.message || 'Upload failed';
+      const msg =
+        e.response?.data?.detail?.error?.message ||
+        e.response?.data?.error?.message ||
+        'Upload failed';
       setUploadStatus(`❌ ${msg}`);
       setTimeout(() => setUploadStatus(''), 5000);
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setIsUploadingFile(false);
     }
-    setIsUploadingFile(false);
   };
 
   return (
@@ -448,6 +485,56 @@ export default function ChatPage() {
               <div className="loading-dots"><span /><span /><span /></div>
             </div>
           )}
+
+          {/* Recent Sessions */}
+          <div style={{ marginTop: '28px' }}>
+            <div className="divider" style={{ marginBottom: '18px' }} />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <h3 style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-text-muted)', margin: 0 }}>
+                💬 Sessions ({sessions.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => clearChat()}
+                className="btn-ghost"
+                style={{ padding: '3px 8px', fontSize: '11px' }}
+                title="Start a new conversation session"
+              >
+                + New
+              </button>
+            </div>
+            {sessions.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {sessions.slice(0, 6).map((s) => {
+                  const isActive = s.session_id === sessionId;
+                  return (
+                    <button
+                      key={s.session_id}
+                      type="button"
+                      onClick={() => handleOpenSession(s.session_id)}
+                      style={{
+                        textAlign: 'left',
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        background: isActive ? 'rgba(79, 209, 197, 0.1)' : 'rgba(79, 209, 197, 0.03)',
+                        border: `1px solid ${isActive ? 'var(--color-recall)' : 'rgba(79, 209, 197, 0.06)'}`,
+                        color: 'var(--color-text-primary)',
+                        fontFamily: 'var(--font-body)',
+                      }}
+                    >
+                      <div style={{ fontSize: '12px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {s.first_message || 'Untitled session'}
+                      </div>
+                      <div style={{ fontSize: '10px', color: 'var(--color-text-muted)', marginTop: '2px' }}>
+                        {s.turn_count} messages
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Phase 2: Structured Facts */}
           {facts.length > 0 && (

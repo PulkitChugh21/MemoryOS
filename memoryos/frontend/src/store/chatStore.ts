@@ -96,7 +96,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } catch (err: any) {
       const errorMsg =
         err.response?.data?.detail?.error?.message ||
-        'Failed to send message. Please try again.';
+        err.response?.data?.error?.message ||
+        (!err.response ? 'Cannot reach the server. Please check your connection.' : 'Failed to send message. Please try again.');
       set({ error: errorMsg, isLoading: false });
     }
   },

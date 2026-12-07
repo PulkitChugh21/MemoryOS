@@ -242,14 +242,12 @@ async def chat(
     # Step 2: Embed the query (Gemini API — no DB connection needed)
     query_embedding = await generate_query_embedding(payload.message)
 
-    # Step 3: Hybrid retrieval (semantic + BM25 with RRF fusion)
-    retrieved_chunks = []
-    if query_embedding:
-        retrieved_chunks = await _retrieve_hybrid(
-            project_id=project_id,
-            query_embedding=query_embedding,
-            query_text=payload.message,
-        )
+    # Step 3: Hybrid retrieval (semantic + BM25 with RRF fusion; falls back to BM25 if embedding fails)
+    retrieved_chunks = await _retrieve_hybrid(
+        project_id=project_id,
+        query_embedding=query_embedding,
+        query_text=payload.message,
+    )
 
     # Step 4: Get recent history + structured facts (short DB sessions)
     recent_history = await _get_recent_history(project_id, session_id)
@@ -346,13 +344,11 @@ async def chat_stream(
 
     # Hybrid retrieval (no DB held during Gemini calls, short session for BM25)
     query_embedding = await generate_query_embedding(payload.message)
-    retrieved_chunks = []
-    if query_embedding:
-        retrieved_chunks = await _retrieve_hybrid(
-            project_id=project_id,
-            query_embedding=query_embedding,
-            query_text=payload.message,
-        )
+    retrieved_chunks = await _retrieve_hybrid(
+        project_id=project_id,
+        query_embedding=query_embedding,
+        query_text=payload.message,
+    )
 
     # Get recent history + structured facts (short DB sessions)
     recent_history = await _get_recent_history(project_id, session_id)

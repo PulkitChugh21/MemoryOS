@@ -102,10 +102,13 @@ def chunk_text(
         if chunk:
             chunks.append(chunk)
 
+        if end >= len(text):
+            break
+
         # Move start forward, accounting for overlap
-        start = end - overlap_chars
-        if start <= chunks[-1] if not chunks else 0:
-            start = end  # Prevent infinite loop
+        prev_start = start
+        next_start = end - overlap_chars
+        start = next_start if next_start > prev_start else end
 
     return chunks
 
@@ -126,7 +129,8 @@ async def embed_and_store_chunks(
         try:
             embedding = await generate_embedding(chunk)
             if embedding:
-                point_id = f"file_{str(file_id).replace('-', '')}_{i}"
+                # Qdrant requires valid UUIDs or unsigned integers as point IDs
+                point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"file:{file_id}:{i}"))
                 await upsert_embedding(
                     project_id=project_id,
                     point_id=point_id,
@@ -226,6 +230,8 @@ async def process_file_upload(
     filename: str,
     file_content: bytes,
     file_path: str,
+    previous_content: Optional[str] = None,
+    existing: Optional[ProjectFile] = None,
 ) -> tuple[ProjectFile, bool, Optional[str]]:
     """
     Full file processing pipeline.
@@ -239,8 +245,9 @@ async def process_file_upload(
     is_new_version = False
     diff_summary = None
 
-    # Check for existing version
-    existing = await check_existing_file(db, project_id, filename)
+    # Check for existing version if not supplied by caller
+    if existing is None:
+        existing = await check_existing_file(db, project_id, filename)
 
     if existing:
         is_new_version = True
@@ -286,8 +293,13 @@ async def process_file_upload(
 
     # Generate diff summary if this is a new version
     if is_new_version and existing:
-        # We'd need the old content — for now, generate a simple summary
-        diff_summary = f"Updated from version {existing.version} to {new_version}. File size: {size_bytes} bytes, {embedded_count} chunks embedded."
+        if previous_content is not None:
+            diff_summary = await generate_diff_summary(previous_content, content_text, filename)
+        if not diff_summary:
+            diff_summary = (
+                f"Updated from version {existing.version} to {new_version}. "
+                f"File size: {size_bytes} bytes, {embedded_count} chunks embedded."
+            )
         file_record.diff_summary = diff_summary
 
     await db.flush()

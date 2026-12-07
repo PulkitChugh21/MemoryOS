@@ -174,10 +174,54 @@ async def search_similar(
             "score": hit.score,
             "content": hit.payload.get("content", ""),
             "source_type": hit.payload.get("source_type", "unknown"),
+            "filename": hit.payload.get("filename", ""),
             "role": hit.payload.get("role", ""),
             "created_at": hit.payload.get("created_at", ""),
         }
         for hit in results
+    ]
+
+
+async def scroll_file_chunks(
+    project_id: uuid.UUID,
+    limit: int = 200,
+) -> list[dict]:
+    """
+    Fetch embedded file chunks from the project's Qdrant collection for BM25 indexing.
+    Returns empty list gracefully if the collection does not exist yet.
+    """
+    client = get_qdrant_client()
+    collection = _collection_name(project_id)
+
+    try:
+        points, _ = client.scroll(
+            collection_name=collection,
+            scroll_filter=qdrant_models.Filter(
+                must=[
+                    qdrant_models.FieldCondition(
+                        key="source_type",
+                        match=qdrant_models.MatchValue(value="file"),
+                    )
+                ]
+            ),
+            limit=limit,
+            with_payload=True,
+            with_vectors=False,
+        )
+    except (UnexpectedResponse, Exception) as e:
+        logger.debug("scroll_file_chunks_skipped", collection=collection, error=str(e)[:120])
+        return []
+
+    return [
+        {
+            "id": str(pt.id),
+            "content": pt.payload.get("content", ""),
+            "source_type": "file",
+            "filename": pt.payload.get("filename", ""),
+            "created_at": pt.payload.get("created_at", ""),
+        }
+        for pt in points
+        if pt.payload and pt.payload.get("content")
     ]
 
 

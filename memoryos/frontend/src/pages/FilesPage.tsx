@@ -29,6 +29,15 @@ interface UploadResult {
   diff_summary: string | null;
 }
 
+interface FileVersion {
+  id: string;
+  version: number;
+  size_bytes: number;
+  chunk_count: number;
+  diff_summary: string | null;
+  uploaded_at: string;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
   const k = 1024;
@@ -68,6 +77,9 @@ export default function FilesPage() {
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null);
   const [error, setError] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [versionsTarget, setVersionsTarget] = useState<FileItem | null>(null);
+  const [versions, setVersions] = useState<FileVersion[]>([]);
+  const [loadingVersions, setLoadingVersions] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -103,11 +115,47 @@ export default function FilesPage() {
       setUploadProgress('');
       loadFiles();
     } catch (e: any) {
-      const msg = e.response?.data?.error?.message || 'Upload failed';
+      const msg =
+        e.response?.data?.detail?.error?.message ||
+        e.response?.data?.error?.message ||
+        'Upload failed';
       setError(msg);
       setUploadProgress('');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setIsUploading(false);
     }
-    setIsUploading(false);
+  };
+
+  const handleDownload = async (fileId: string, filename: string) => {
+    try {
+      const res = await filesApi.download(projectId!, fileId);
+      const blob = new Blob([res.data]);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e: any) {
+      setError(e.response?.data?.detail?.error?.message || 'Failed to download file');
+    }
+  };
+
+  const handleViewVersions = async (file: FileItem) => {
+    setVersionsTarget(file);
+    setLoadingVersions(true);
+    try {
+      const { data } = await filesApi.versions(projectId!, file.id);
+      setVersions(data || []);
+    } catch {
+      setVersions([]);
+      setError('Failed to load version history');
+    } finally {
+      setLoadingVersions(false);
+    }
   };
 
   const handleDelete = async (fileId: string) => {
@@ -288,18 +336,35 @@ export default function FilesPage() {
                       <span>v{file.version}</span>
                       <span>{formatDate(file.uploaded_at)}</span>
                     </div>
+                    {file.diff_summary && (
+                      <div style={{ fontSize: '12px', color: 'var(--color-recall)', marginTop: '5px', opacity: 0.9 }}>
+                        {file.diff_summary}
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                  {file.version > 1 && (
-                    <span style={{
-                      padding: '2px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
-                      background: 'rgba(139, 92, 246, 0.1)', color: 'var(--color-purple)',
-                    }}>
-                      v{file.version}
-                    </span>
-                  )}
+                  <button
+                    onClick={() => handleViewVersions(file)}
+                    className="btn-ghost"
+                    title="View version history"
+                    style={{
+                      padding: '4px 9px', fontSize: '11px', fontWeight: 600,
+                      color: file.version > 1 ? 'var(--color-purple)' : 'var(--color-text-muted)',
+                      borderColor: file.version > 1 ? 'rgba(139, 92, 246, 0.25)' : undefined,
+                    }}
+                  >
+                    📋 v{file.version}
+                  </button>
+                  <button
+                    onClick={() => handleDownload(file.id, file.filename)}
+                    className="btn-ghost"
+                    title="Download file"
+                    style={{ padding: '4px 8px', fontSize: '13px' }}
+                  >
+                    ⬇️
+                  </button>
                   {deleteConfirm === file.id ? (
                     <div style={{ display: 'flex', gap: '4px' }}>
                       <button onClick={() => handleDelete(file.id)} className="btn-ghost"
@@ -309,7 +374,8 @@ export default function FilesPage() {
                     </div>
                   ) : (
                     <button onClick={() => setDeleteConfirm(file.id)} className="btn-ghost"
-                      style={{ padding: '4px 8px', fontSize: '14px', opacity: 0.5 }}>🗑️</button>
+                      title="Delete file"
+                      style={{ padding: '4px 8px', fontSize: '14px', opacity: 0.6 }}>🗑️</button>
                   )}
                 </div>
               </div>
@@ -317,6 +383,69 @@ export default function FilesPage() {
           </div>
         )}
       </div>
+
+      {/* Version History Modal */}
+      {versionsTarget && (
+        <div className="modal-overlay" onClick={() => setVersionsTarget(null)}>
+          <div className="modal-card" style={{ maxWidth: '540px' }} onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '6px' }}>
+              Version History
+            </h2>
+            <p style={{ fontSize: '13px', color: 'var(--color-text-muted)', marginBottom: '20px' }}>
+              {versionsTarget.filename}
+            </p>
+
+            {loadingVersions ? (
+              <div style={{ textAlign: 'center', padding: '24px' }}>
+                <div className="loading-dots"><span /><span /><span /></div>
+              </div>
+            ) : versions.length === 0 ? (
+              <p style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>No version history available.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '360px', overflowY: 'auto' }}>
+                {versions.map((ver) => (
+                  <div
+                    key={ver.id}
+                    style={{
+                      padding: '12px 14px', borderRadius: '10px',
+                      background: 'var(--color-surface-raised)',
+                      border: '1px solid rgba(79, 209, 197, 0.1)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                      <span className="version-badge">v{ver.version}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                          {formatBytes(ver.size_bytes)} · {ver.chunk_count} chunks · {formatDate(ver.uploaded_at)}
+                        </span>
+                        <button
+                          onClick={() => handleDownload(ver.id, `v${ver.version}_${versionsTarget.filename}`)}
+                          className="btn-ghost"
+                          style={{ padding: '2px 8px', fontSize: '12px' }}
+                          title="Download this version"
+                        >
+                          ⬇️
+                        </button>
+                      </div>
+                    </div>
+                    {ver.diff_summary && (
+                      <div style={{ fontSize: '12px', color: 'var(--color-text-primary)', lineHeight: '18px', marginTop: '6px' }}>
+                        {ver.diff_summary}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ marginTop: '20px' }}>
+              <button onClick={() => setVersionsTarget(null)} className="btn-ghost" style={{ width: '100%', padding: '10px', fontSize: '14px' }}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

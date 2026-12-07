@@ -5,10 +5,13 @@ Standard error shape enforced per Rules.md §3.
 """
 
 from datetime import datetime
+import os
+import re
 from typing import Any, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field
+from email_validator import EmailNotValidError, EmailUndeliverableError, validate_email
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 # ===========================
@@ -26,18 +29,74 @@ class ErrorResponse(BaseModel):
 
 
 # ===========================
-# Auth Schemas
+# Auth Schemas & Validators
 # ===========================
+
+def _validate_strong_password(password: str) -> str:
+    """Enforce password complexity rules consistently across registration & reset."""
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+    if not re.search(r"[A-Z]", password):
+        raise ValueError("Password must contain at least one uppercase letter.")
+    if not re.search(r"[a-z]", password):
+        raise ValueError("Password must contain at least one lowercase letter.")
+    if not re.search(r"[0-9]", password):
+        raise ValueError("Password must contain at least one number.")
+    return password
+
+
+def _validate_deliverable_email(email: str) -> str:
+    """Normalize email and check DNS/MX deliverability when network allows."""
+    cleaned = email.strip().lower()
+    skip_dns = os.environ.get("SKIP_EMAIL_DELIVERABILITY_CHECK", "").lower() == "true"
+    try:
+        info = validate_email(cleaned, check_deliverability=not skip_dns)
+        return info.normalized.lower()
+    except EmailUndeliverableError as e:
+        msg = str(e).lower()
+        # Reject genuinely nonexistent / non-accepting domains; ignore transient DNS timeouts
+        if "timed out" in msg or "temporary" in msg or "no nameservers" in msg:
+            return cleaned
+        raise ValueError("Please enter a real email address — this domain cannot receive email.")
+    except EmailNotValidError as e:
+        raise ValueError(f"Please enter a valid email address: {e}")
+
 
 class UserRegister(BaseModel):
     email: EmailStr
-    name: str = Field(..., min_length=1, max_length=255)
+    name: str = Field(..., min_length=2, max_length=255)
     password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def validate_email_deliverable(cls, v: str) -> str:
+        if not isinstance(v, str) or not v.strip():
+            raise ValueError("Please enter your email address.")
+        return _validate_deliverable_email(v)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def validate_name(cls, v: str) -> str:
+        if not isinstance(v, str) or len(v.strip()) < 2:
+            raise ValueError("Name must be at least 2 characters.")
+        return v.strip()
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        return _validate_strong_password(v)
 
 
 class UserLogin(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: str) -> str:
+        if not isinstance(v, str) or not v.strip():
+            raise ValueError("Please enter your email address.")
+        return v.strip().lower()
 
 
 class TokenResponse(BaseModel):
@@ -58,14 +117,35 @@ class UserResponse(BaseModel):
 
 class UserUpdate(BaseModel):
     """Partial update for user profile."""
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    name: Optional[str] = Field(None, min_length=2, max_length=255)
     email: Optional[EmailStr] = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def validate_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        if not isinstance(v, str) or len(v.strip()) < 2:
+            raise ValueError("Name must be at least 2 characters.")
+        return v.strip()
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def validate_email(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        return _validate_deliverable_email(v)
 
 
 class ChangePassword(BaseModel):
     """Change password request."""
     current_password: str = Field(..., min_length=1)
     new_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, v: str) -> str:
+        return _validate_strong_password(v)
 
 
 # ===========================

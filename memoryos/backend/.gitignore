@@ -43,5 +43,6 @@ coverage/
 # --- Alembic ---
 alembic/versions/__pycache__/
 
-# --- Test scripts ---
-test_*.py
+# --- Scratch test scripts (allow real test suite under tests/) ---
+/test_*.py
+!/tests/*.py

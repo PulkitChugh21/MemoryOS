@@ -132,6 +132,14 @@ async def bm25_search_project(
     facts_text = await get_all_facts_text(db, project_id, limit=200)
     all_documents.extend(facts_text)
 
+    # Uploaded file chunks (stored in Qdrant with source_type="file")
+    try:
+        from app.memory.semantic import scroll_file_chunks
+        file_chunks = await scroll_file_chunks(project_id, limit=200)
+        all_documents.extend(file_chunks)
+    except Exception as e:
+        logger.debug("bm25_file_chunks_skipped", error=str(e)[:120])
+
     if not all_documents:
         logger.debug("bm25_no_documents", project_id=str(project_id))
         return []

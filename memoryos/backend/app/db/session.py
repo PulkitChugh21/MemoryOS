@@ -64,10 +64,16 @@ async def get_db() -> AsyncSession:
             yield session
             await session.commit()
         except Exception:
-            await session.rollback()
+            try:
+                await session.rollback()
+            except Exception:
+                pass  # Connection may already be closed/dropped by PgBouncer
             raise
         finally:
-            await session.close()
+            try:
+                await session.close()
+            except Exception:
+                pass
 
 
 async def dispose_engine():
