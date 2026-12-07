@@ -217,5 +217,87 @@ class TestGeminiFallback(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls), 2)
 
 
+class TestPdfAndDocxSupport(unittest.TestCase):
+    """Verify PDF and DOCX validation, text extraction, and supported-types endpoint."""
+
+    @staticmethod
+    def _make_sample_pdf(text: str) -> bytes:
+        import io
+        from pypdf import PdfWriter
+        from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=612, height=792)
+        font = DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        })
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})
+        })
+        stream = DecodedStreamObject()
+        stream.set_data(f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("latin-1"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
+        buf = io.BytesIO()
+        writer.write(buf)
+        return buf.getvalue()
+
+    @staticmethod
+    def _make_sample_docx(paragraph: str, table_row: tuple[str, str]) -> bytes:
+        import io
+        from docx import Document
+
+        doc = Document()
+        doc.add_paragraph(paragraph)
+        table = doc.add_table(rows=1, cols=2)
+        table.cell(0, 0).text = table_row[0]
+        table.cell(0, 1).text = table_row[1]
+        buf = io.BytesIO()
+        doc.save(buf)
+        return buf.getvalue()
+
+    def test_validate_file_supports_pdf_docx_and_rejects_legacy_doc(self):
+        from app.memory.file_processor import _validate_file
+
+        self.assertIsNone(_validate_file("architecture.pdf", 1024))
+        self.assertIsNone(_validate_file("requirements.DOCX", 2048))
+        self.assertIsNone(_validate_file("sample.env.example", 256))
+        self.assertIn(".doc", _validate_file("legacy.doc", 1024))
+        self.assertIn("not supported", _validate_file("binary.exe", 1024))
+        self.assertIn("empty", _validate_file("empty.pdf", 0).lower())
+
+    def test_extract_pdf_text_and_error_handling(self):
+        from app.memory.file_processor import extract_text_from_file
+
+        pdf_bytes = self._make_sample_pdf("MemoryOS supports PDF ingestion")
+        text = extract_text_from_file("spec.pdf", pdf_bytes)
+        self.assertIn("MemoryOS supports PDF ingestion", text)
+
+        with self.assertRaises(ValueError):
+            extract_text_from_file("broken.pdf", b"not-a-pdf")
+
+    def test_extract_docx_text_paragraphs_and_tables(self):
+        from app.memory.file_processor import extract_text_from_file
+
+        docx_bytes = self._make_sample_docx("Architecture Spec", ("Vector DB", "Qdrant Cloud"))
+        text = extract_text_from_file("spec.docx", docx_bytes)
+        self.assertIn("Architecture Spec", text)
+        self.assertIn("Vector DB | Qdrant Cloud", text)
+
+        with self.assertRaises(ValueError):
+            extract_text_from_file("broken.docx", b"not-a-docx")
+
+    def test_supported_types_endpoint(self):
+        client = TestClient(app)
+        res = client.get("/api/v1/files/supported-types")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn(".pdf", data["extensions"])
+        self.assertIn(".docx", data["extensions"])
+        self.assertIn(".pdf", data["categories"]["documents"])
+        self.assertIn(".docx", data["categories"]["documents"])
+
+
 if __name__ == "__main__":
     unittest.main()

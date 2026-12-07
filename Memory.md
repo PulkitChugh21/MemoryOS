@@ -134,6 +134,7 @@ itself is meant to enforce for its users, so it should not go stale.*
   - [x] Added backend unit & API test suite (`memoryos/backend/tests/test_core_and_phase2.py`, 10/10 passing)
   - [x] Frontend TypeScript + Vite build passing (`tsc -b && vite build`)
   - [x] Live end-to-end API verification on Railway + Supabase + Qdrant passing (v1 upload, v2 re-upload + real AI diff, downloads of both versions, hybrid search chat recalling file content, fact extraction, timeline, stats)
+  - [x] Added `.pdf` (`pypdf`) and `.docx` (`python-docx`) text/table extraction, `/files/supported-types` endpoint, versioned diff support across PDF/DOCX re-uploads, and UI icons/format viewer
   - [x] `.gitignore` audit — all secrets protected, real `tests/` suite unignored
 
 ## 🔨 Currently Being Worked On
@@ -193,6 +194,7 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-07 | Fixed Qdrant file point IDs (`uuid5`), `chunk_text` overlap guard, Supabase Storage versioned uploads (`{project_id}/v{n}/{filename}`) + real AI diff summaries, and removed public `/health/users` & `/health/migrate-phase2` endpoints |
 | 2026-12-07 | Switched primary LLM to `gemini-3.5-flash-lite` with `gemini-flash-lite-latest` fast/fallback chain after hitting `gemini-3-flash-preview` 20 RPD free-tier quota |
 | 2026-12-07 | Added backend `unittest` suite (`tests/test_core_and_phase2.py`), backend email DNS/password validation, and UI Version History/Download + Session sidebar controls |
+| 2026-12-07 | Added `.pdf` (`pypdf`) and `.docx` (`python-docx`) parsing, table extraction, v1→v2 diff extraction, and `GET /files/supported-types` endpoint (still \$0/month OSS stack) |
 
 ## 📝 How to Update This File
 

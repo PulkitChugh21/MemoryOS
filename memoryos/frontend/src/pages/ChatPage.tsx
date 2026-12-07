@@ -396,7 +396,7 @@ export default function ChatPage() {
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploadingFile}
-                title="Upload file to memory"
+                title="Upload text, code, PDF (.pdf), or Word (.docx) file to memory"
                 style={{
                   background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px',
                   padding: '4px 6px', borderRadius: '8px', opacity: isUploadingFile ? 0.4 : 0.6,

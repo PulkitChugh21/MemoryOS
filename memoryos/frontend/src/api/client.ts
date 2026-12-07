@@ -114,6 +114,8 @@ export const filesApi = {
     api.delete(`/files/${projectId}/${fileId}`),
   versions: (projectId: string, fileId: string) =>
     api.get(`/files/${projectId}/${fileId}/versions`),
+  supportedTypes: () =>
+    api.get('/files/supported-types'),
 };
 
 export default api;

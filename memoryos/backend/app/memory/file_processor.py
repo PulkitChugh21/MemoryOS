@@ -11,6 +11,7 @@ Pipeline:
 5. Version check — if file exists, generate diff, mark old as non-current
 """
 
+import io
 import os
 import uuid
 import mimetypes
@@ -31,6 +32,13 @@ logger = get_logger("memory.file_processor")
 
 def _get_mime_type(filename: str) -> str:
     """Detect MIME type from filename."""
+    lower = filename.lower()
+    if lower.endswith(".docx"):
+        return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    if lower.endswith(".pdf"):
+        return "application/pdf"
+    if lower.endswith(".md"):
+        return "text/markdown"
     mime_type, _ = mimetypes.guess_type(filename)
     return mime_type or "text/plain"
 
@@ -42,17 +50,118 @@ def _validate_file(filename: str, size_bytes: int) -> Optional[str]:
     """
     settings = get_settings()
 
+    if size_bytes <= 0:
+        return "Uploaded file is empty."
+
     # Check file size
     if size_bytes > settings.max_file_size_bytes:
         max_mb = settings.max_file_size_bytes / (1024 * 1024)
         return f"File too large. Maximum size is {max_mb:.0f}MB."
 
-    # Check extension
-    _, ext = os.path.splitext(filename.lower())
-    if ext and ext not in settings.allowed_extensions_list:
-        return f"File type '{ext}' is not supported."
+    lower_name = os.path.basename(filename.lower())
+    _, ext = os.path.splitext(lower_name)
+    allowed = settings.allowed_extensions_list
+
+    # Special hint for legacy binary .doc files
+    if ext == ".doc":
+        return "Legacy '.doc' format is not supported. Please convert to '.docx' or '.pdf' and upload again."
+
+    # Support compound extensions (.env.example) and dotfiles (.gitignore)
+    is_compound_allowed = any(lower_name.endswith(a) for a in allowed if a.count(".") > 1)
+    is_special_dotfile = lower_name in {".gitignore", "dockerfile", "makefile"}
+
+    if ext and ext not in allowed and not is_compound_allowed and not is_special_dotfile:
+        return (
+            f"File type '{ext}' is not supported. "
+            "Supported formats: text/code files, .pdf, and .docx."
+        )
 
     return None
+
+
+def _extract_pdf_text(file_content: bytes) -> str:
+    """Extract readable text page-by-page from PDF bytes using pypdf."""
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(io.BytesIO(file_content))
+    except Exception as e:
+        raise ValueError(f"Could not read PDF file: {str(e)[:120]}") from e
+
+    if reader.is_encrypted:
+        try:
+            decrypt_status = reader.decrypt("")
+            if not decrypt_status:
+                raise ValueError("This PDF is password-protected and cannot be read.")
+        except ValueError:
+            raise
+        except Exception as e:
+            raise ValueError("This PDF is password-protected and cannot be read.") from e
+
+    pages_text: list[str] = []
+    total_pages = len(reader.pages)
+    for idx, page in enumerate(reader.pages, start=1):
+        text = (page.extract_text() or "").strip()
+        if text:
+            if total_pages > 1:
+                pages_text.append(f"[Page {idx}]\n{text}")
+            else:
+                pages_text.append(text)
+
+    combined = "\n\n".join(pages_text).strip()
+    if not combined:
+        raise ValueError(
+            "No readable text found in this PDF (it may contain only scanned images)."
+        )
+    return combined
+
+
+def _extract_docx_text(file_content: bytes) -> str:
+    """Extract paragraphs and tables from Word (.docx) bytes using python-docx."""
+    from docx import Document
+
+    try:
+        doc = Document(io.BytesIO(file_content))
+    except Exception as e:
+        raise ValueError(f"Could not read Word (.docx) file: {str(e)[:120]}") from e
+
+    sections: list[str] = []
+    for para in doc.paragraphs:
+        text = para.text.strip()
+        if text:
+            sections.append(text)
+
+    for table in doc.tables:
+        for row in table.rows:
+            cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
+            row_line = " | ".join(c for c in cells if c)
+            if row_line:
+                sections.append(row_line)
+
+    combined = "\n".join(sections).strip()
+    if not combined:
+        raise ValueError("No readable text found in this Word (.docx) document.")
+    return combined
+
+
+def extract_text_from_file(filename: str, file_content: bytes) -> str:
+    """
+    Extract plain text from uploaded bytes based on file extension.
+    Supports .pdf, .docx, and UTF-8 text/code formats.
+    Raises ValueError with a human-readable message on unreadable/empty files.
+    """
+    _, ext = os.path.splitext(filename.lower())
+
+    if ext == ".pdf":
+        return _extract_pdf_text(file_content)
+    if ext == ".docx":
+        return _extract_docx_text(file_content)
+
+    # Plain text / source code
+    decoded = file_content.decode("utf-8", errors="replace").replace("\x00", "")
+    if not decoded.strip():
+        raise ValueError("File contains no readable text content.")
+    return decoded
 
 
 def chunk_text(
@@ -220,6 +329,7 @@ async def process_file_upload(
     file_path: str,
     previous_content: Optional[str] = None,
     existing: Optional[ProjectFile] = None,
+    extracted_text: Optional[str] = None,
 ) -> tuple[ProjectFile, bool, Optional[str]]:
     """
     Full file processing pipeline.
@@ -227,7 +337,7 @@ async def process_file_upload(
     Returns:
         (file_record, is_new_version, diff_summary)
     """
-    content_text = file_content.decode("utf-8", errors="replace")
+    content_text = extracted_text if extracted_text is not None else extract_text_from_file(filename, file_content)
     mime_type = _get_mime_type(filename)
     size_bytes = len(file_content)
     is_new_version = False

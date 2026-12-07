@@ -45,6 +45,10 @@ rank-bm25==0.2.2
 # --- Phase 2: Supabase Storage (file upload) ---
 supabase==2.15.2
 
+# --- Phase 2: Document Parsers (PDF & DOCX) ---
+pypdf==5.4.0
+python-docx==1.1.2
+
 # --- Background Jobs (stub for Phase 2, full Celery in Phase 3) ---
 # celery — deferred to Phase 3
 

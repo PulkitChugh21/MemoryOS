@@ -18,8 +18,10 @@ from app.db.models import ProjectFile
 from app.db.session import get_db
 from app.llm.fact_extractor import extract_facts_from_file
 from app.memory.file_processor import (
+    _get_mime_type,
     _validate_file,
     check_existing_file,
+    extract_text_from_file,
     process_file_upload,
 )
 from app.memory.structured import store_fact
@@ -33,6 +35,23 @@ from app.schemas import (
 
 logger = get_logger("api.files")
 router = APIRouter(prefix="/files", tags=["Files"])
+
+
+@router.get("/supported-types")
+async def get_supported_file_types():
+    """Return all supported file extensions and upload size limits."""
+    settings = get_settings()
+    return {
+        "extensions": settings.allowed_extensions_list,
+        "max_size_bytes": settings.max_file_size_bytes,
+        "max_size_mb": settings.max_file_size_bytes // (1024 * 1024),
+        "categories": {
+            "documents": [".pdf", ".docx", ".md", ".txt", ".csv"],
+            "code": [".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".java", ".rs", ".c", ".cpp", ".h", ".r", ".rb", ".php", ".swift", ".kt", ".sql", ".sh"],
+            "web_and_data": [".html", ".css", ".json", ".xml", ".yaml", ".yml", ".toml"],
+            "config_and_logs": [".cfg", ".ini", ".log", ".env.example", ".gitignore", ".dockerfile", ".makefile"],
+        },
+    }
 
 
 @router.post(
@@ -61,7 +80,7 @@ async def upload_file(
     filename = file.filename or "unnamed_file"
     size_bytes = len(file_content)
 
-    # Validate file
+    # Validate file metadata
     validation_error = _validate_file(filename, size_bytes)
     if validation_error:
         raise HTTPException(
@@ -75,11 +94,27 @@ async def upload_file(
             },
         )
 
+    # Extract readable text up front (supports .pdf, .docx, and UTF-8 text/code)
+    try:
+        content_text = extract_text_from_file(filename, file_content)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error": {
+                    "code": "INVALID_FILE",
+                    "message": str(e),
+                    "details": {},
+                }
+            },
+        )
+
     # Check existing version first so we preserve old storage versions and can compute an AI diff
     existing = await check_existing_file(db, project_id, filename)
     next_version = (existing.version + 1) if existing else 1
     file_path = f"{project_id}/v{next_version}/{filename}"
     previous_content: Optional[str] = None
+    detected_mime = _get_mime_type(filename)
 
     # Store in Supabase Storage (with previous-version fetch + versioned key)
     try:
@@ -92,12 +127,12 @@ async def upload_file(
         if existing and existing.file_path and not existing.file_path.startswith("local/"):
             try:
                 old_bytes = bucket.download(existing.file_path)
-                previous_content = old_bytes.decode("utf-8", errors="replace")
+                previous_content = extract_text_from_file(existing.filename, old_bytes)
             except Exception as prev_err:
                 logger.warning("previous_version_download_failed", error=str(prev_err)[:150])
 
         # Upload directly; create bucket only if missing (avoids false 409 from get_bucket/create_bucket)
-        upload_opts = {"content-type": file.content_type or "text/plain", "upsert": "true"}
+        upload_opts = {"content-type": file.content_type or detected_mime, "upsert": "true"}
         try:
             bucket.upload(path=file_path, file=file_content, file_options=upload_opts)
         except Exception as upload_err:
@@ -126,12 +161,12 @@ async def upload_file(
         file_path=file_path,
         previous_content=previous_content,
         existing=existing,
+        extracted_text=content_text,
     )
 
-    # Extract facts from file content (non-blocking)
+    # Extract facts from extracted text (non-blocking)
     facts_extracted = 0
     try:
-        content_text = file_content.decode("utf-8", errors="replace")
         facts = await extract_facts_from_file(filename, content_text)
         for fact_data in facts:
             await store_fact(

@@ -55,14 +55,23 @@ function formatDate(iso: string): string {
 function getFileIcon(filename: string): string {
   const ext = filename.split('.').pop()?.toLowerCase() || '';
   const icons: Record<string, string> = {
+    pdf: '📕', docx: '📘',
     py: '🐍', js: '⚡', ts: '💠', tsx: '⚛️', jsx: '⚛️',
     json: '📋', md: '📄', txt: '📝', csv: '📊', html: '🌐',
     css: '🎨', sql: '🗄️', yaml: '⚙️', yml: '⚙️', toml: '⚙️',
-    go: '🔵', java: '☕', rs: '🦀', c: '©️', cpp: '➕',
-    sh: '🖥️', xml: '📰', env: '🔒',
+    go: '🔵', java: '☕', rs: '🦀', c: '©️', cpp: '➕', h: '📑',
+    sh: '🖥️', xml: '📰', env: '🔒', log: '📜', rb: '💎',
+    php: '🐘', swift: '🐦', kt: '🟣', r: '📈',
   };
   return icons[ext] || '📁';
 }
+
+const DEFAULT_SUPPORTED_CATEGORIES: Record<string, string[]> = {
+  documents: ['.pdf', '.docx', '.md', '.txt', '.csv'],
+  code: ['.py', '.js', '.ts', '.jsx', '.tsx', '.go', '.java', '.rs', '.c', '.cpp', '.h', '.r', '.rb', '.php', '.swift', '.kt', '.sql', '.sh'],
+  web_and_data: ['.html', '.css', '.json', '.xml', '.yaml', '.yml', '.toml'],
+  config_and_logs: ['.cfg', '.ini', '.log', '.env.example', '.gitignore', '.dockerfile', '.makefile'],
+};
 
 export default function FilesPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -80,11 +89,18 @@ export default function FilesPage() {
   const [versionsTarget, setVersionsTarget] = useState<FileItem | null>(null);
   const [versions, setVersions] = useState<FileVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
+  const [showSupported, setShowSupported] = useState(false);
+  const [supportedCategories, setSupportedCategories] = useState<Record<string, string[]>>(DEFAULT_SUPPORTED_CATEGORIES);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (projectId) { loadProject(); loadFiles(); }
+    filesApi.supportedTypes()
+      .then((res) => {
+        if (res.data?.categories) setSupportedCategories(res.data.categories);
+      })
+      .catch(() => { /* keep defaults */ });
   }, [projectId]);
 
   const loadProject = async () => {
@@ -250,8 +266,35 @@ export default function FilesPage() {
                 {isDragging ? 'Drop file here' : 'Drag & drop or click to upload'}
               </div>
               <div style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
-                Text and code files up to 10MB. Re-uploading the same filename creates a new version.
+                Text, code, PDF (.pdf), and Word (.docx) files up to 10MB. Re-uploading the same filename creates a new version.
               </div>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setShowSupported((prev) => !prev); }}
+                style={{
+                  marginTop: '10px', background: 'none', border: 'none',
+                  color: 'var(--color-recall)', fontSize: '12px', cursor: 'pointer',
+                  textDecoration: 'underline', fontFamily: 'var(--font-body)',
+                }}
+              >
+                {showSupported ? 'Hide supported formats' : 'View all supported file types'}
+              </button>
+              {showSupported && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    marginTop: '14px', padding: '14px 16px', borderRadius: '12px',
+                    background: 'rgba(10, 15, 28, 0.7)', border: '1px solid rgba(79, 209, 197, 0.12)',
+                    textAlign: 'left', fontSize: '12px', color: 'var(--color-text-muted)',
+                    lineHeight: '20px',
+                  }}
+                >
+                  <div><strong style={{ color: 'var(--color-text-primary)' }}>Documents:</strong> {(supportedCategories.documents || []).join(', ')}</div>
+                  <div><strong style={{ color: 'var(--color-text-primary)' }}>Code:</strong> {(supportedCategories.code || []).join(', ')}</div>
+                  <div><strong style={{ color: 'var(--color-text-primary)' }}>Web & Data:</strong> {(supportedCategories.web_and_data || []).join(', ')}</div>
+                  <div><strong style={{ color: 'var(--color-text-primary)' }}>Config & Logs:</strong> {(supportedCategories.config_and_logs || []).join(', ')}</div>
+                </div>
+              )}
             </>
           )}
         </div>

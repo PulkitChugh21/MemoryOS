@@ -45,7 +45,7 @@ Instead of starting every conversation from scratch, the assistant retrieves rel
 - 🔒 **Project Isolation** — Each project has its own memory namespace
 
 ### Phase 2 — Multi-Modal Ingestion ✅
-- 📁 **File Upload & Versioning** — Upload text/code files, auto-chunked and embedded into memory with version tracking
+- 📁 **File Upload & Versioning** — Upload text, code, PDF (`.pdf`), and Word (`.docx`) files (up to 10MB), auto-chunked and embedded into memory with version tracking & AI diffs
 - 🧠 **Structured Facts** — AI automatically extracts decisions, preferences, tech stack, goals from conversations
 - 🔍 **Hybrid Search** — BM25 keyword + semantic search fused via Reciprocal Rank Fusion (RRF)
 - 📅 **Memory Timeline** — Chronological view of all memory events (conversations, files, facts) with filter chips
@@ -132,7 +132,7 @@ Hybrid Retrieval
 | Layer | Technology |
 |---|---|
 | Frontend | React 18, TypeScript, Vite, Zustand, ReactMarkdown, KaTeX |
-| Backend | Python 3.12, FastAPI, SQLAlchemy, Alembic, rank-bm25 |
+| Backend | Python 3.12+, FastAPI, SQLAlchemy, Alembic, rank-bm25, pypdf, python-docx |
 | Database | Supabase PostgreSQL (connection pooler) + Supabase Storage |
 | Vectors | Qdrant Cloud (3072-dim embeddings) |
 | AI | Gemini 3.5 Flash-Lite (LLM) + Flash-Lite fallback, Gemini Embedding 001, Gemini Fact Extraction |
