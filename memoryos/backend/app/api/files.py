@@ -51,7 +51,7 @@ async def get_supported_file_types():
         "max_size_bytes": settings.max_file_size_bytes,
         "max_size_mb": settings.max_file_size_bytes // (1024 * 1024),
         "categories": {
-            "documents": [".pdf", ".docx", ".md", ".txt", ".csv"],
+            "documents": [".pdf", ".docx", ".pptx", ".md", ".txt", ".csv"],
             "code": [".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".java", ".rs", ".c", ".cpp", ".h", ".r", ".rb", ".php", ".swift", ".kt", ".sql", ".sh"],
             "web_and_data": [".html", ".css", ".json", ".xml", ".yaml", ".yml", ".toml"],
             "config_and_logs": [".cfg", ".ini", ".log", ".env.example", ".gitignore", ".dockerfile", ".makefile"],

@@ -45,6 +45,8 @@ def _get_mime_type(filename: str) -> str:
     lower = filename.lower()
     if lower.endswith(".docx"):
         return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    if lower.endswith(".pptx"):
+        return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     if lower.endswith(".pdf"):
         return "application/pdf"
     if lower.endswith(".md"):
@@ -72,9 +74,11 @@ def _validate_file(filename: str, size_bytes: int) -> Optional[str]:
     _, ext = os.path.splitext(lower_name)
     allowed = settings.allowed_extensions_list
 
-    # Special hint for legacy binary .doc files
+    # Special hints for legacy binary Office formats
     if ext == ".doc":
         return "Legacy '.doc' format is not supported. Please convert to '.docx' or '.pdf' and upload again."
+    if ext == ".ppt":
+        return "Legacy '.ppt' format is not supported. Please convert to '.pptx' or '.pdf' and upload again."
 
     # Support compound extensions (.env.example) and dotfiles (.gitignore)
     is_compound_allowed = any(lower_name.endswith(a) for a in allowed if a.count(".") > 1)
@@ -83,7 +87,7 @@ def _validate_file(filename: str, size_bytes: int) -> Optional[str]:
     if ext and ext not in allowed and not is_compound_allowed and not is_special_dotfile:
         return (
             f"File type '{ext}' is not supported. "
-            "Supported formats: text/code files, .pdf, and .docx."
+            "Supported formats: text/code files, .pdf, .docx, and .pptx."
         )
 
     return None
@@ -154,10 +158,60 @@ def _extract_docx_text(file_content: bytes) -> str:
     return combined
 
 
+def _collect_pptx_shape_lines(shape, lines: list[str]) -> None:
+    """Recursively collect text frames, tables, and grouped shapes from a PPTX shape."""
+    if getattr(shape, "has_text_frame", False) and shape.text_frame:
+        for para in shape.text_frame.paragraphs:
+            text = para.text.strip()
+            if text:
+                lines.append(text)
+    if getattr(shape, "has_table", False) and shape.table:
+        for row in shape.table.rows:
+            cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
+            row_line = " | ".join(c for c in cells if c)
+            if row_line:
+                lines.append(row_line)
+    if hasattr(shape, "shapes"):
+        for child in shape.shapes:
+            _collect_pptx_shape_lines(child, lines)
+
+
+def _extract_pptx_text(file_content: bytes) -> str:
+    """Extract slide text, tables, and speaker notes from PowerPoint (.pptx) bytes."""
+    from pptx import Presentation
+
+    try:
+        prs = Presentation(io.BytesIO(file_content))
+    except Exception as e:
+        raise ValueError(f"Could not read PowerPoint (.pptx) file: {str(e)[:120]}") from e
+
+    slides_text: list[str] = []
+    for idx, slide in enumerate(prs.slides, start=1):
+        lines: list[str] = []
+        for shape in slide.shapes:
+            _collect_pptx_shape_lines(shape, lines)
+
+        if getattr(slide, "has_notes_slide", False) and slide.notes_slide:
+            notes_tf = getattr(slide.notes_slide, "notes_text_frame", None)
+            notes = (notes_tf.text or "").strip() if notes_tf else ""
+            if notes:
+                lines.append(f"[Notes] {notes}")
+
+        if lines:
+            slides_text.append(f"[Slide {idx}]\n" + "\n".join(lines))
+
+    combined = "\n\n".join(slides_text).strip()
+    if not combined:
+        raise ValueError(
+            "No readable text found in this PowerPoint (.pptx) presentation."
+        )
+    return combined
+
+
 def extract_text_from_file(filename: str, file_content: bytes) -> str:
     """
     Extract plain text from uploaded bytes based on file extension.
-    Supports .pdf, .docx, and UTF-8 text/code formats.
+    Supports .pdf, .docx, .pptx, and UTF-8 text/code formats.
     Raises ValueError with a human-readable message on unreadable/empty files.
     """
     _, ext = os.path.splitext(filename.lower())
@@ -166,6 +220,8 @@ def extract_text_from_file(filename: str, file_content: bytes) -> str:
         return _extract_pdf_text(file_content)
     if ext == ".docx":
         return _extract_docx_text(file_content)
+    if ext == ".pptx":
+        return _extract_pptx_text(file_content)
 
     # Plain text / source code
     decoded = file_content.decode("utf-8", errors="replace").replace("\x00", "")

@@ -17,6 +17,7 @@ from app.db.models import MemoryEpisode, MemoryFact, Project, ProjectFile
 from app.db.session import run_readonly
 from app.memory.episodic import (
     count_episodes,
+    decode_message_attachments,
     get_recent_episodes,
     get_session_history,
     list_sessions,
@@ -24,6 +25,7 @@ from app.memory.episodic import (
 from app.memory.semantic import get_collection_info
 from app.memory.structured import count_facts, get_fact_by_id, get_facts
 from app.schemas import (
+    ChatFileAttachment,
     EpisodeListResponse,
     EpisodeResponse,
     FactListResponse,
@@ -35,6 +37,63 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/memory", tags=["Memory"])
+
+
+async def _serialize_episodes(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    episodes: list,
+) -> list[EpisodeResponse]:
+    """Decode inline attachment markers and sync against active (non-deleted) project files."""
+    decoded = [(ep, *decode_message_attachments(ep.content)) for ep in episodes]
+    has_any_attachments = any(atts for _, _, atts in decoded)
+
+    active_by_id: dict[str, ProjectFile] = {}
+    active_by_name: dict[str, ProjectFile] = {}
+    if has_any_attachments:
+        res = await db.execute(
+            select(ProjectFile).where(
+                ProjectFile.project_id == project_id,
+                ProjectFile.is_current == True,  # noqa: E712
+            )
+        )
+        for pf in res.scalars().all():
+            active_by_id[str(pf.id)] = pf
+            active_by_name[pf.filename] = pf
+
+    responses: list[EpisodeResponse] = []
+    for ep, clean_text, raw_atts in decoded:
+        synced_atts: list[ChatFileAttachment] = []
+        for att in raw_atts:
+            att_id = str(att.get("id", ""))
+            fname = str(att.get("filename", ""))
+            pf = active_by_id.get(att_id) or active_by_name.get(fname)
+            if pf is None:
+                continue  # File was deleted — omit from active session attachments
+            synced_atts.append(
+                ChatFileAttachment(
+                    id=pf.id,
+                    filename=pf.filename,
+                    size_bytes=pf.size_bytes,
+                    version=pf.version,
+                    chunk_count=pf.chunk_count,
+                    facts_extracted=int(att.get("facts_extracted", 0)),
+                    mime_type=pf.mime_type,
+                )
+            )
+        responses.append(
+            EpisodeResponse(
+                id=ep.id,
+                session_id=ep.session_id,
+                role=ep.role,
+                content=clean_text,
+                confidence=ep.confidence,
+                token_count=ep.token_count,
+                created_at=ep.created_at,
+                attachments=synced_atts,
+            )
+        )
+    return responses
 
 
 async def _fetch_project_and_counts(
@@ -97,12 +156,11 @@ async def get_episodes(
             total = len(episodes)
         else:
             total = await count_episodes(db, project_id)
-        return episodes, total
+        serialized = await _serialize_episodes(db, project_id, episodes)
+        return serialized, total
 
-    episodes, total = await run_readonly(_fetch)
-    return EpisodeListResponse(
-        episodes=[EpisodeResponse.model_validate(ep) for ep in episodes], total=total
-    )
+    serialized, total = await run_readonly(_fetch)
+    return EpisodeListResponse(episodes=serialized, total=total)
 
 
 @router.get("/{project_id}/sessions", response_model=SessionListResponse)
@@ -132,12 +190,11 @@ async def get_session_detail(
 
     async def _fetch(db: AsyncSession):
         await _get_user_project(db, project_id, user_id)
-        return await get_session_history(db, project_id, session_id)
+        episodes = await get_session_history(db, project_id, session_id)
+        return await _serialize_episodes(db, project_id, episodes)
 
-    episodes = await run_readonly(_fetch)
-    return EpisodeListResponse(
-        episodes=[EpisodeResponse.model_validate(ep) for ep in episodes], total=len(episodes)
-    )
+    serialized = await run_readonly(_fetch)
+    return EpisodeListResponse(episodes=serialized, total=len(serialized))
 
 
 # ===========================

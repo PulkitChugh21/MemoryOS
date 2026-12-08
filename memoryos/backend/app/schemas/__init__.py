@@ -11,7 +11,7 @@ from typing import Any, Optional
 from uuid import UUID
 
 from email_validator import EmailNotValidError, EmailUndeliverableError, validate_email
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 
 # ===========================
@@ -197,10 +197,28 @@ class ProjectListResponse(BaseModel):
 # Chat Schemas
 # ===========================
 
+class ChatFileAttachment(BaseModel):
+    """Metadata for a file shared inside a chat message."""
+    id: UUID
+    filename: str
+    size_bytes: int = 0
+    version: int = 1
+    chunk_count: int = 0
+    facts_extracted: int = 0
+    mime_type: str = "application/octet-stream"
+
+
 class ChatMessage(BaseModel):
-    """User's chat message to a project."""
-    message: str = Field(..., min_length=1, max_length=32000)
+    """User's chat message to a project (text and/or attached files)."""
+    message: str = Field(default="", max_length=32000)
     session_id: Optional[UUID] = None  # Optional: continue existing session
+    attachments: list[ChatFileAttachment] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_message_or_attachments(self):
+        if not self.message.strip() and not self.attachments:
+            raise ValueError("Please enter a message or attach at least one file.")
+        return self
 
 
 class ChatResponse(BaseModel):
@@ -208,6 +226,7 @@ class ChatResponse(BaseModel):
     response: str
     session_id: UUID
     sources_used: int = 0  # How many memory chunks were retrieved
+    attachments: list[ChatFileAttachment] = Field(default_factory=list)
 
 
 # ===========================
@@ -222,6 +241,7 @@ class EpisodeResponse(BaseModel):
     confidence: float
     token_count: int
     created_at: datetime
+    attachments: list[ChatFileAttachment] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
 

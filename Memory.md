@@ -134,7 +134,8 @@ itself is meant to enforce for its users, so it should not go stale.*
   - [x] Added backend unit & API test suite (`memoryos/backend/tests/test_core_and_phase2.py`, 10/10 passing)
   - [x] Frontend TypeScript + Vite build passing (`tsc -b && vite build`)
   - [x] Live end-to-end API verification on Railway + Supabase + Qdrant passing (v1 upload, v2 re-upload + real AI diff, downloads of both versions, hybrid search chat recalling file content, fact extraction, timeline, stats)
-  - [x] Added `.pdf` (`pypdf`) and `.docx` (`python-docx`) text/table extraction, `/files/supported-types` endpoint, versioned diff support across PDF/DOCX re-uploads, and UI icons/format viewer
+  - [x] Added `.pdf` (`pypdf`), `.docx` (`python-docx`), and `.pptx` (`python-pptx`) text/table/notes extraction, `/files/supported-types` endpoint, versioned diff support across document re-uploads, and UI icons/format viewer
+  - [x] Persistent in-chat file attachments (with or without accompanying prompt text), automatic saving to Project Files, and direct in-chat file removal & download controls
   - [x] End-to-end latency & responsiveness overhaul: Supavisor-safe `QueuePool` + `AUTOCOMMIT` read pool (`run_readonly` retry recovery), single-query `list_sessions`/`stats`/`list_files`, parallelized `upload_file` & batch Gemini embeddings/Qdrant upserts, parallelized `chat` retrieval + background turn indexing, combined `/memory/{id}/overview`, and frontend React Query caching/prefetching across sections
   - [x] `.gitignore` audit — all secrets protected, real `tests/` suite unignored
 
@@ -199,6 +200,7 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-07 | Switched external Supabase pooler connections to SQLAlchemy `NullPool`, refactored `files.py` uploads to short-lived DB sessions, and wrapped sync Qdrant SDK calls in `asyncio.to_thread` to prevent PgBouncer socket drops & loop blocking |
 | 2026-12-08 | Replaced per-request `NullPool` handshakes with bounded `QueuePool` (45s recycle) + `AUTOCOMMIT` read-only pool (`run_readonly` with automatic stale-socket retry), batched Gemini embeddings & Qdrant upserts (`_known_collections` cache), eliminated `list_sessions` N+1 queries, parallelized `upload_file`/`chat` I/O, added `/memory/{id}/overview`, and enabled React Query caching/prefetching across project sections |
 | 2026-12-08 | Kept read pool in explicit transaction mode (`BEGIN`/`ROLLBACK`, no `AUTOCOMMIT`) so Supavisor port 6543 pins Postgres backends between `asyncpg` prepare & execute steps, and consolidated `timeline`/`overview`/`chat` DB reads onto single pooled sessions |
+| 2026-12-08 | Added `.pptx` slide/table/notes extraction via `python-pptx`, plus persistent chat file attachment cards (with or without prompt text) stored inline in episode records and synchronized with Project Files for direct in-chat download & removal |
 
 ## 📝 How to Update This File
 

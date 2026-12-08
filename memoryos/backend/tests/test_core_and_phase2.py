@@ -295,8 +295,45 @@ class TestPdfAndDocxSupport(unittest.TestCase):
         data = res.json()
         self.assertIn(".pdf", data["extensions"])
         self.assertIn(".docx", data["extensions"])
+        self.assertIn(".pptx", data["extensions"])
         self.assertIn(".pdf", data["categories"]["documents"])
         self.assertIn(".docx", data["categories"]["documents"])
+        self.assertIn(".pptx", data["categories"]["documents"])
+
+    def test_extract_pptx_text_slides_tables_notes_and_validation(self):
+        import io
+        from pptx import Presentation
+        from pptx.util import Inches
+        from app.memory.file_processor import _get_mime_type, _validate_file, extract_text_from_file
+
+        self.assertIsNone(_validate_file("roadmap.pptx", 2048))
+        self.assertIn(".ppt", _validate_file("legacy.ppt", 1024))
+        self.assertEqual(
+            _get_mime_type("roadmap.pptx"),
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        )
+
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[1])
+        slide.shapes.title.text = "Q4 Architecture Roadmap"
+        slide.placeholders[1].text = "Multi-modal RAG supports PPTX decks"
+        table_shape = slide.shapes.add_table(1, 2, Inches(1), Inches(3), Inches(6), Inches(1))
+        table_shape.table.cell(0, 0).text = "Slide Parser"
+        table_shape.table.cell(0, 1).text = "python-pptx"
+        slide.notes_slide.notes_text_frame.text = "Presenter reminder: highlight Qdrant batching."
+
+        buf = io.BytesIO()
+        prs.save(buf)
+
+        extracted = extract_text_from_file("roadmap.pptx", buf.getvalue())
+        self.assertIn("[Slide 1]", extracted)
+        self.assertIn("Q4 Architecture Roadmap", extracted)
+        self.assertIn("Multi-modal RAG supports PPTX decks", extracted)
+        self.assertIn("Slide Parser | python-pptx", extracted)
+        self.assertIn("[Notes] Presenter reminder: highlight Qdrant batching.", extracted)
+
+        with self.assertRaises(ValueError):
+            extract_text_from_file("broken.pptx", b"not-a-pptx")
 
     def test_extract_facts_conversation_prompt_and_parsing(self):
         import asyncio
@@ -431,6 +468,102 @@ class TestPerformanceAndBatching(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["id"], "f1")
+
+
+class TestChatAttachmentsPersistence(unittest.IsolatedAsyncioTestCase):
+    """Verify persistent chat attachments, file-only turns, and active-file sync."""
+
+    def test_chat_message_schema_accepts_file_without_text_and_rejects_empty(self):
+        from app.schemas import ChatFileAttachment, ChatMessage
+
+        att = ChatFileAttachment(
+            id=uuid.uuid4(),
+            filename="slides.pptx",
+            size_bytes=4096,
+            version=1,
+            chunk_count=3,
+        )
+        msg_file_only = ChatMessage(message="", attachments=[att])
+        self.assertEqual(len(msg_file_only.attachments), 1)
+
+        with self.assertRaises(ValidationError):
+            ChatMessage(message="   ", attachments=[])
+
+    def test_encode_decode_attachments_roundtrip(self):
+        from app.memory.episodic import (
+            decode_message_attachments,
+            encode_message_with_attachments,
+            plain_episode_text,
+        )
+
+        fid = str(uuid.uuid4())
+        encoded = encode_message_with_attachments(
+            "",
+            [{"id": fid, "filename": "deck.pptx", "size_bytes": 1200, "version": 1, "chunk_count": 2}],
+        )
+        clean, atts = decode_message_attachments(encoded)
+        self.assertEqual(clean, "")
+        self.assertEqual(len(atts), 1)
+        self.assertEqual(atts[0]["filename"], "deck.pptx")
+        self.assertEqual(plain_episode_text(encoded), "Shared file(s): deck.pptx")
+
+        encoded_with_text = encode_message_with_attachments(
+            "Please summarize",
+            [{"id": fid, "filename": "deck.pptx", "size_bytes": 1200, "version": 1, "chunk_count": 2}],
+        )
+        clean2, atts2 = decode_message_attachments(encoded_with_text)
+        self.assertEqual(clean2, "Please summarize")
+        self.assertEqual(len(atts2), 1)
+        self.assertEqual(plain_episode_text(encoded_with_text), "Please summarize")
+
+    async def test_serialize_episodes_hides_deleted_attachments(self):
+        from app.api.memory import _serialize_episodes
+        from app.db.models import MemoryEpisode, ProjectFile
+        from app.memory.episodic import encode_message_with_attachments
+
+        pid = uuid.uuid4()
+        sid = uuid.uuid4()
+        active_id = uuid.uuid4()
+        deleted_id = uuid.uuid4()
+
+        ep = MemoryEpisode(
+            id=uuid.uuid4(),
+            project_id=pid,
+            session_id=sid,
+            role="user",
+            content=encode_message_with_attachments(
+                "Compare decks",
+                [
+                    {"id": str(active_id), "filename": "active.pptx", "size_bytes": 100, "version": 1, "chunk_count": 1},
+                    {"id": str(deleted_id), "filename": "deleted.pptx", "size_bytes": 200, "version": 1, "chunk_count": 1},
+                ],
+            ),
+            confidence=1.0,
+            token_count=10,
+            created_at=datetime.now(timezone.utc),
+        )
+
+        active_pf = ProjectFile(
+            id=active_id,
+            project_id=pid,
+            filename="active.pptx",
+            file_path="p/v1/active.pptx",
+            mime_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            size_bytes=100,
+            version=1,
+            chunk_count=1,
+            is_current=True,
+            uploaded_at=datetime.now(timezone.utc),
+        )
+        res_mock = MagicMock()
+        res_mock.scalars.return_value.all.return_value = [active_pf]
+        db = MagicMock()
+        db.execute = AsyncMock(return_value=res_mock)
+
+        serialized = await _serialize_episodes(db, pid, [ep])
+        self.assertEqual(len(serialized), 1)
+        self.assertEqual(serialized[0].content, "Compare decks")
+        self.assertEqual([a.filename for a in serialized[0].attachments], ["active.pptx"])
 
 
 if __name__ == "__main__":

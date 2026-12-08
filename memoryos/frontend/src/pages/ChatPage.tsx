@@ -15,7 +15,13 @@ import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import { useChatStore } from '../store/chatStore';
 import { useAuthStore } from '../store/authStore';
-import { memoryApi, filesApi } from '../api/client';
+import { memoryApi, filesApi, type ChatFileAttachment } from '../api/client';
+import {
+  DEFAULT_SUPPORTED_EXTENSIONS,
+  formatBytes,
+  getFileIcon,
+  validateClientFile,
+} from '../lib/fileUtils';
 
 interface Project {
   id: string;
@@ -130,11 +136,25 @@ interface WorkspaceOverview {
 export default function ChatPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [input, setInput] = useState('');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [removingFileId, setRemovingFileId] = useState<string | null>(null);
   const [uploadStatus, setUploadStatus] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { messages, sessionId, isLoading, error, sendMessage, clearChat, setSessionId, loadSession, switchProject } = useChatStore();
+  const {
+    messages,
+    sessionId,
+    isLoading,
+    error,
+    sendMessage,
+    removeAttachmentFromMessages,
+    clearChat,
+    setSessionId,
+    loadSession,
+    switchProject,
+  } = useChatStore();
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -148,6 +168,20 @@ export default function ChatPage() {
     enabled: Boolean(projectId),
   });
 
+  const { data: supportedExtensions = DEFAULT_SUPPORTED_EXTENSIONS } = useQuery<string[]>({
+    queryKey: ['supported-extensions'],
+    queryFn: async () => {
+      try {
+        const res = await filesApi.supportedTypes();
+        return res.data?.extensions || DEFAULT_SUPPORTED_EXTENSIONS;
+      } catch {
+        return DEFAULT_SUPPORTED_EXTENSIONS;
+      }
+    },
+    staleTime: Infinity,
+    initialData: DEFAULT_SUPPORTED_EXTENSIONS,
+  });
+
   const cachedProject = projectId ? queryClient.getQueryData<Project>(['project', projectId]) : undefined;
   const project = overview?.project || cachedProject || null;
   const stats = overview?.stats || null;
@@ -157,6 +191,8 @@ export default function ChatPage() {
   useEffect(() => {
     if (projectId) {
       switchProject(projectId);
+      setPendingFiles([]);
+      setUploadStatus('');
     }
   }, [projectId, switchProject]);
 
@@ -194,6 +230,7 @@ export default function ChatPage() {
         id: ep.id,
         role: ep.role as 'user' | 'assistant',
         content: ep.content,
+        attachments: ep.attachments && ep.attachments.length > 0 ? ep.attachments : undefined,
         timestamp: ep.created_at,
       }));
       setSessionId(targetSessionId);
@@ -201,45 +238,143 @@ export default function ChatPage() {
     } catch { /* silent */ }
   };
 
+  const handleAttachFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const nextValid: File[] = [];
+    const errors: string[] = [];
+
+    Array.from(fileList).forEach((file) => {
+      const errMsg = validateClientFile(file, supportedExtensions);
+      if (errMsg) {
+        errors.push(errMsg);
+      } else {
+        nextValid.push(file);
+      }
+    });
+
+    if (nextValid.length > 0) {
+      setPendingFiles((prev) => {
+        const seen = new Set(prev.map((f) => `${f.name}:${f.size}`));
+        const additions = nextValid.filter((f) => !seen.has(`${f.name}:${f.size}`));
+        return [...prev, ...additions];
+      });
+    }
+
+    if (errors.length > 0) {
+      setUploadStatus(`❌ ${errors[0]}`);
+      setTimeout(() => setUploadStatus(''), 6000);
+    } else {
+      setUploadStatus('');
+    }
+
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleRemovePendingFile = (index: number) => {
+    setPendingFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
+    if ((!input.trim() && pendingFiles.length === 0) || isLoading || isUploadingFile || !projectId) {
+      return;
+    }
+
     const msg = input;
+    const filesToUpload = [...pendingFiles];
     setInput('');
-    await sendMessage(projectId!, msg);
+    setPendingFiles([]);
+
+    let uploadedAttachments: ChatFileAttachment[] = [];
+    if (filesToUpload.length > 0) {
+      setIsUploadingFile(true);
+      setUploadStatus(
+        filesToUpload.length === 1
+          ? `Uploading & indexing ${filesToUpload[0].name}...`
+          : `Uploading & indexing ${filesToUpload.length} files...`
+      );
+      try {
+        const responses = await Promise.all(
+          filesToUpload.map((file) => filesApi.upload(projectId, file))
+        );
+        uploadedAttachments = responses.map(({ data }) => ({
+          id: data.file.id,
+          filename: data.file.filename,
+          size_bytes: data.file.size_bytes,
+          version: data.file.version,
+          chunk_count: data.chunks_embedded ?? data.file.chunk_count ?? 0,
+          facts_extracted: data.facts_extracted ?? 0,
+          mime_type: data.file.mime_type,
+        }));
+        setUploadStatus('');
+        queryClient.invalidateQueries({ queryKey: ['files', projectId] });
+      } catch (err: any) {
+        const errMsg =
+          err.response?.data?.detail?.error?.message ||
+          err.response?.data?.error?.message ||
+          'File upload failed';
+        setUploadStatus(`❌ ${errMsg}`);
+        setInput(msg);
+        setPendingFiles(filesToUpload);
+        setIsUploadingFile(false);
+        return;
+      } finally {
+        setIsUploadingFile(false);
+      }
+    }
+
+    await sendMessage(projectId, msg, uploadedAttachments);
     queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
     queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
     if (sessionId) {
       queryClient.invalidateQueries({ queryKey: ['session-detail', projectId, sessionId] });
     }
-    // Re-sync newly extracted background facts shortly after turn completes
     setTimeout(() => {
       queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
       queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
     }, 2500);
   };
 
-  const handleFileUpload = async (file: File) => {
-    setIsUploadingFile(true);
-    setUploadStatus(`Uploading & indexing ${file.name}...`);
+  const handleDownloadChatFile = async (att: ChatFileAttachment) => {
+    if (!projectId) return;
     try {
-      const { data } = await filesApi.upload(projectId!, file);
-      const versionNote = data.is_new_version ? ` (v${data.file.version})` : '';
-      setUploadStatus(`✅ ${file.name}${versionNote} — ${data.chunks_embedded} chunks, ${data.facts_extracted} facts`);
-      queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
-      queryClient.invalidateQueries({ queryKey: ['files', projectId] });
-      queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
+      const res = await filesApi.download(projectId, att.id);
+      const blob = new Blob([res.data]);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = att.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setUploadStatus(
+        `❌ ${err.response?.data?.detail?.error?.message || `Failed to download ${att.filename}`}`
+      );
       setTimeout(() => setUploadStatus(''), 5000);
-    } catch (e: any) {
-      const msg =
-        e.response?.data?.detail?.error?.message ||
-        e.response?.data?.error?.message ||
-        'Upload failed';
-      setUploadStatus(`❌ ${msg}`);
+    }
+  };
+
+  const handleRemoveChatFile = async (att: ChatFileAttachment) => {
+    if (!projectId || removingFileId) return;
+    setRemovingFileId(att.id);
+    try {
+      await filesApi.delete(projectId, att.id);
+      removeAttachmentFromMessages(projectId, att.id, att.filename);
+      queryClient.invalidateQueries({ queryKey: ['files', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['session-detail', projectId] });
+      setUploadStatus(`Removed ${att.filename} from chat and project files.`);
+      setTimeout(() => setUploadStatus(''), 3500);
+    } catch (err: any) {
+      setUploadStatus(
+        `❌ ${err.response?.data?.detail?.error?.message || `Failed to remove ${att.filename}`}`
+      );
       setTimeout(() => setUploadStatus(''), 5000);
     } finally {
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      setIsUploadingFile(false);
+      setRemovingFileId(null);
     }
   };
 
@@ -285,8 +420,21 @@ export default function ChatPage() {
 
       {/* Main Content */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        {/* Chat Area */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        {/* Chat Area (supports drag-and-drop file attachment) */}
+        <div
+          style={{
+            flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, position: 'relative',
+            outline: isDraggingOver ? '2px dashed var(--color-recall)' : 'none',
+            outlineOffset: '-6px',
+          }}
+          onDragOver={(e) => { e.preventDefault(); setIsDraggingOver(true); }}
+          onDragLeave={() => setIsDraggingOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDraggingOver(false);
+            handleAttachFiles(e.dataTransfer.files);
+          }}
+        >
           {/* Messages */}
           <div style={{ flex: 1, overflowY: 'auto', padding: '28px 24px' }}>
             {messages.length === 0 ? (
@@ -347,8 +495,66 @@ export default function ChatPage() {
                       }}
                     >
                       {msg.role === 'user' ? (
-                        <div style={{ fontSize: '15px', lineHeight: '24px', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                          {msg.content}
+                        <div>
+                          {msg.attachments && msg.attachments.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: msg.content ? '8px' : 0 }}>
+                              {msg.attachments.map((att) => (
+                                <div
+                                  key={`${msg.id}-${att.id}`}
+                                  style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
+                                    padding: '8px 10px', borderRadius: '10px',
+                                    background: 'rgba(10, 15, 28, 0.22)',
+                                    border: '1px solid rgba(10, 15, 28, 0.18)',
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                                    <span style={{ fontSize: '18px', flexShrink: 0 }}>{getFileIcon(att.filename)}</span>
+                                    <div style={{ minWidth: 0 }}>
+                                      <div style={{ fontSize: '13px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {att.filename}
+                                      </div>
+                                      <div style={{ fontSize: '11px', opacity: 0.8 }}>
+                                        v{att.version} · {formatBytes(att.size_bytes)} · {att.chunk_count} chunk{att.chunk_count === 1 ? '' : 's'}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDownloadChatFile(att)}
+                                      title={`Download ${att.filename}`}
+                                      style={{
+                                        background: 'rgba(10, 15, 28, 0.18)', border: 'none', borderRadius: '6px',
+                                        padding: '4px 7px', fontSize: '12px', cursor: 'pointer', color: 'inherit',
+                                      }}
+                                    >
+                                      ⬇️
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveChatFile(att)}
+                                      disabled={removingFileId === att.id}
+                                      title={`Remove ${att.filename} from chat and project files`}
+                                      style={{
+                                        background: 'rgba(10, 15, 28, 0.24)', border: 'none', borderRadius: '6px',
+                                        padding: '4px 8px', fontSize: '11px', fontWeight: 600,
+                                        cursor: removingFileId === att.id ? 'wait' : 'pointer',
+                                        color: 'inherit',
+                                      }}
+                                    >
+                                      {removingFileId === att.id ? 'Removing...' : '🗑️ Remove'}
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {msg.content && (
+                            <div style={{ fontSize: '15px', lineHeight: '24px', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                              {msg.content}
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div className="markdown-content">
@@ -412,56 +618,98 @@ export default function ChatPage() {
 
           {/* Input */}
           <form onSubmit={handleSend} style={{ padding: '12px 24px 24px', flexShrink: 0 }}>
-            <div style={{ maxWidth: '760px', margin: '0 auto', display: 'flex', gap: '8px', background: 'var(--color-surface)', border: '1px solid rgba(79, 209, 197, 0.08)', borderRadius: '18px', padding: '6px 6px 6px 14px', alignItems: 'center' }}>
-              {/* File upload button */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                style={{ display: 'none' }}
-                onChange={(e) => e.target.files?.[0] && handleFileUpload(e.target.files[0])}
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isUploadingFile}
-                title="Upload text, code, PDF (.pdf), or Word (.docx) file to memory"
-                style={{
-                  background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px',
-                  padding: '4px 6px', borderRadius: '8px', opacity: isUploadingFile ? 0.4 : 0.6,
-                  transition: 'opacity 0.2s',
-                  flexShrink: 0,
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
-                onMouseLeave={(e) => (e.currentTarget.style.opacity = '0.6')}
-              >
-                {isUploadingFile ? '⏳' : '📎'}
-              </button>
+            <div style={{ maxWidth: '760px', margin: '0 auto', background: 'var(--color-surface)', border: '1px solid rgba(79, 209, 197, 0.08)', borderRadius: '18px', padding: '6px 6px 6px 14px' }}>
+              {/* Staged file attachment pills */}
+              {pendingFiles.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '6px 6px 10px 0', borderBottom: '1px solid rgba(79, 209, 197, 0.08)', marginBottom: '6px' }}>
+                  {pendingFiles.map((pf, idx) => (
+                    <div
+                      key={`${pf.name}-${pf.size}-${idx}`}
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '7px',
+                        padding: '5px 10px', borderRadius: '10px',
+                        background: 'rgba(79, 209, 197, 0.1)',
+                        border: '1px solid rgba(79, 209, 197, 0.25)',
+                        fontSize: '12px', color: 'var(--color-text-primary)',
+                      }}
+                    >
+                      <span>{getFileIcon(pf.name)}</span>
+                      <span style={{ fontWeight: 500, maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {pf.name}
+                      </span>
+                      <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
+                        {formatBytes(pf.size)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePendingFile(idx)}
+                        disabled={isUploadingFile || isLoading}
+                        title={`Remove ${pf.name}`}
+                        style={{
+                          background: 'none', border: 'none', cursor: 'pointer',
+                          color: 'var(--color-text-muted)', fontSize: '13px', fontWeight: 700,
+                          padding: '0 2px', lineHeight: 1,
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-              <input
-                id="chat-input"
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about your project..."
-                disabled={isLoading}
-                autoFocus
-                style={{
-                  flex: 1, padding: '10px 0', fontSize: '15px', fontFamily: 'var(--font-body)',
-                  background: 'transparent', color: 'var(--color-text-primary)',
-                  border: 'none', outline: 'none', minWidth: 0,
-                }}
-              />
-              <button
-                id="chat-send-button"
-                type="submit"
-                disabled={isLoading || !input.trim()}
-                className="btn-primary"
-                style={{ padding: '10px 22px', fontSize: '14px', borderRadius: '14px', flexShrink: 0, fontWeight: 600 }}
-              >
-                {isLoading ? (
-                  <span className="loading-dots"><span /><span /><span /></span>
-                ) : 'Send'}
-              </button>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {/* File attach button */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={(e) => handleAttachFiles(e.target.files)}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploadingFile || isLoading}
+                  title="Attach text, code, PDF (.pdf), Word (.docx), or PowerPoint (.pptx) files"
+                  style={{
+                    background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px',
+                    padding: '4px 6px', borderRadius: '8px', opacity: isUploadingFile ? 0.4 : 0.7,
+                    transition: 'opacity 0.2s',
+                    flexShrink: 0,
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
+                  onMouseLeave={(e) => (e.currentTarget.style.opacity = '0.7')}
+                >
+                  {isUploadingFile ? '⏳' : '📎'}
+                </button>
+
+                <input
+                  id="chat-input"
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={pendingFiles.length > 0 ? 'Add a message or send attached file(s)...' : 'Ask about your project...'}
+                  disabled={isLoading || isUploadingFile}
+                  autoFocus
+                  style={{
+                    flex: 1, padding: '10px 0', fontSize: '15px', fontFamily: 'var(--font-body)',
+                    background: 'transparent', color: 'var(--color-text-primary)',
+                    border: 'none', outline: 'none', minWidth: 0,
+                  }}
+                />
+                <button
+                  id="chat-send-button"
+                  type="submit"
+                  disabled={isLoading || isUploadingFile || (!input.trim() && pendingFiles.length === 0)}
+                  className="btn-primary"
+                  style={{ padding: '10px 22px', fontSize: '14px', borderRadius: '14px', flexShrink: 0, fontWeight: 600 }}
+                >
+                  {isLoading || isUploadingFile ? (
+                    <span className="loading-dots"><span /><span /><span /></span>
+                  ) : pendingFiles.length > 0 && !input.trim() ? 'Share' : 'Send'}
+                </button>
+              </div>
             </div>
           </form>
         </div>

@@ -8,6 +8,12 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { projectsApi, filesApi } from '../api/client';
+import { useChatStore } from '../store/chatStore';
+import {
+  DEFAULT_SUPPORTED_CATEGORIES,
+  formatBytes,
+  getFileIcon,
+} from '../lib/fileUtils';
 
 interface FileItem {
   id: string;
@@ -39,40 +45,11 @@ interface FileVersion {
   uploaded_at: string;
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-}
-
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }
-
-function getFileIcon(filename: string): string {
-  const ext = filename.split('.').pop()?.toLowerCase() || '';
-  const icons: Record<string, string> = {
-    pdf: '📕', docx: '📘',
-    py: '🐍', js: '⚡', ts: '💠', tsx: '⚛️', jsx: '⚛️',
-    json: '📋', md: '📄', txt: '📝', csv: '📊', html: '🌐',
-    css: '🎨', sql: '🗄️', yaml: '⚙️', yml: '⚙️', toml: '⚙️',
-    go: '🔵', java: '☕', rs: '🦀', c: '©️', cpp: '➕', h: '📑',
-    sh: '🖥️', xml: '📰', env: '🔒', log: '📜', rb: '💎',
-    php: '🐘', swift: '🐦', kt: '🟣', r: '📈',
-  };
-  return icons[ext] || '📁';
-}
-
-const DEFAULT_SUPPORTED_CATEGORIES: Record<string, string[]> = {
-  documents: ['.pdf', '.docx', '.md', '.txt', '.csv'],
-  code: ['.py', '.js', '.ts', '.jsx', '.tsx', '.go', '.java', '.rs', '.c', '.cpp', '.h', '.r', '.rb', '.php', '.swift', '.kt', '.sql', '.sh'],
-  web_and_data: ['.html', '.css', '.json', '.xml', '.yaml', '.yml', '.toml'],
-  config_and_logs: ['.cfg', '.ini', '.log', '.env.example', '.gitignore', '.dockerfile', '.makefile'],
-};
 
 export default function FilesPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -205,15 +182,20 @@ export default function FilesPage() {
   };
 
   const handleDelete = async (fileId: string) => {
+    const target = files.find((f) => f.id === fileId);
     try {
       await filesApi.delete(projectId!, fileId);
       setDeleteConfirm(null);
+      if (projectId) {
+        useChatStore.getState().removeAttachmentFromMessages(projectId, fileId, target?.filename);
+      }
       queryClient.setQueryData<FileItem[]>(['files', projectId], (prev = []) =>
         prev.filter((f) => f.id !== fileId)
       );
       queryClient.invalidateQueries({ queryKey: ['files', projectId] });
       queryClient.invalidateQueries({ queryKey: ['workspace', projectId] });
       queryClient.invalidateQueries({ queryKey: ['timeline', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['session-detail', projectId] });
     } catch {
       setError('Failed to delete file');
     }
@@ -301,7 +283,7 @@ export default function FilesPage() {
                 {isDragging ? 'Drop file here' : 'Drag & drop or click to upload'}
               </div>
               <div style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
-                Text, code, PDF (.pdf), and Word (.docx) files up to 10MB. Re-uploading the same filename creates a new version.
+                Text, code, PDF (.pdf), Word (.docx), and PowerPoint (.pptx) files up to 10MB. Re-uploading the same filename creates a new version.
               </div>
               <button
                 type="button"

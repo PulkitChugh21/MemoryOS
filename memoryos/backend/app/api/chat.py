@@ -30,7 +30,12 @@ from app.db.session import get_session_factory, run_readonly
 from app.llm.embeddings import generate_embedding, generate_query_embedding
 from app.llm.gemini_client import generate_response, generate_response_stream
 from app.llm.prompt_builder import build_prompt
-from app.memory.episodic import get_recent_episodes, store_episode
+from app.memory.episodic import (
+    encode_message_with_attachments,
+    get_recent_episodes,
+    plain_episode_text,
+    store_episode,
+)
 from app.memory.retrieval import retrieve_context
 from app.memory.semantic import scroll_file_chunks, upsert_embeddings_batch
 from app.memory.structured import get_all_facts_text, store_facts_batch
@@ -72,19 +77,20 @@ async def _prepare_chat_inputs(
             lambda db: get_recent_episodes(db, project_id, limit=20, session_id=session_id)
         )
     recent_history = [
-        {"role": ep.role, "content": ep.content}
+        {"role": ep.role, "content": plain_episode_text(ep.content)}
         for ep in session_episodes[-20:]
     ]
 
     episode_docs = [
         {
             "id": str(ep.id),
-            "content": ep.content,
+            "content": plain_episode_text(ep.content),
             "source_type": "conversation",
             "role": ep.role,
             "created_at": ep.created_at.isoformat() if ep.created_at else "",
         }
         for ep in all_episodes
+        if plain_episode_text(ep.content)
     ]
 
     structured_facts = all_fact_docs[:30]
@@ -253,9 +259,53 @@ async def chat(
     vector upserts + fact extraction in the background after returning.
     """
     session_id = payload.session_id or uuid.uuid4()
+    clean_message = payload.message.strip()
+    serialized_attachments = [a.model_dump(mode="json") for a in payload.attachments]
+    encoded_user_msg = encode_message_with_attachments(clean_message, serialized_attachments)
+
+    # Handle sharing file(s) without accompanying prompt text cleanly and immediately
+    if not clean_message and payload.attachments:
+        from app.api.projects import _get_user_project
+
+        await run_readonly(lambda db: _get_user_project(db, project_id, user_id))
+        if len(payload.attachments) == 1:
+            att = payload.attachments[0]
+            response_text = (
+                f"Shared **{att.filename}** (v{att.version}, {att.chunk_count} chunks indexed, "
+                f"{att.facts_extracted} facts extracted) and saved it to your project Files. "
+                "Ask anything about it whenever you're ready."
+            )
+        else:
+            names = ", ".join(f"**{a.filename}**" for a in payload.attachments)
+            response_text = (
+                f"Shared {len(payload.attachments)} files ({names}) and saved them to your "
+                "project Files. Ask anything about them whenever you're ready."
+            )
+
+        try:
+            await _store_turn_episodes(
+                project_id=project_id,
+                session_id=session_id,
+                user_message=encoded_user_msg,
+                response_text=response_text,
+            )
+        except Exception as e:
+            logger.error("chat_file_only_storage_error", error=str(e)[:200])
+
+        return ChatResponse(
+            response=response_text,
+            session_id=session_id,
+            sources_used=len(payload.attachments),
+            attachments=payload.attachments,
+        )
+
+    rag_message = clean_message
+    if payload.attachments:
+        attached_names = ", ".join(a.filename for a in payload.attachments)
+        rag_message = f"{clean_message}\n\n[Attached files: {attached_names}]"
 
     query_embedding, retrieved_chunks, structured_facts, system_instruction, user_prompt = (
-        await _prepare_chat_inputs(project_id, user_id, session_id, payload.message)
+        await _prepare_chat_inputs(project_id, user_id, session_id, rag_message)
     )
 
     try:
@@ -289,7 +339,7 @@ async def chat(
         user_ep_id, assistant_ep_id = await _store_turn_episodes(
             project_id=project_id,
             session_id=session_id,
-            user_message=payload.message,
+            user_message=encoded_user_msg,
             response_text=response_text,
         )
         background_tasks.add_task(
@@ -298,7 +348,7 @@ async def chat(
             session_id,
             user_ep_id,
             assistant_ep_id,
-            payload.message,
+            plain_episode_text(encoded_user_msg),
             response_text,
             query_embedding,
         )
@@ -317,6 +367,7 @@ async def chat(
         response=response_text,
         session_id=session_id,
         sources_used=len(retrieved_chunks),
+        attachments=payload.attachments,
     )
 
 
@@ -335,9 +386,15 @@ async def chat_stream(
     and runs Qdrant embedding + fact extraction in the background.
     """
     session_id = payload.session_id or uuid.uuid4()
+    clean_message = payload.message.strip()
+    serialized_attachments = [a.model_dump(mode="json") for a in payload.attachments]
+    encoded_user_msg = encode_message_with_attachments(clean_message, serialized_attachments)
+    rag_message = clean_message or plain_episode_text(encoded_user_msg)
+    if clean_message and payload.attachments:
+        rag_message = f"{clean_message}\n\n[Attached files: {', '.join(a.filename for a in payload.attachments)}]"
 
     query_embedding, retrieved_chunks, _, system_instruction, user_prompt = (
-        await _prepare_chat_inputs(project_id, user_id, session_id, payload.message)
+        await _prepare_chat_inputs(project_id, user_id, session_id, rag_message)
     )
 
     async def event_generator():
@@ -369,7 +426,7 @@ async def chat_stream(
                 user_ep_id, assistant_ep_id = await _store_turn_episodes(
                     project_id=project_id,
                     session_id=session_id,
-                    user_message=payload.message,
+                    user_message=encoded_user_msg,
                     response_text=complete_response,
                 )
                 task = asyncio.create_task(
@@ -378,7 +435,7 @@ async def chat_stream(
                         session_id,
                         user_ep_id,
                         assistant_ep_id,
-                        payload.message,
+                        plain_episode_text(encoded_user_msg),
                         complete_response,
                         query_embedding,
                     )

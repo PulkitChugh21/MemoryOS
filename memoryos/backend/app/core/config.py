@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     file_chunk_size_tokens: int = 500
     file_chunk_overlap_tokens: int = 100
     allowed_file_extensions: str = (
-        ".txt,.md,.pdf,.docx,.py,.js,.ts,.jsx,.tsx,.json,.csv,.yaml,.yml,.toml,"
+        ".txt,.md,.pdf,.docx,.pptx,.py,.js,.ts,.jsx,.tsx,.json,.csv,.yaml,.yml,.toml,"
         ".html,.css,.sql,.sh,.go,.java,.rs,.c,.cpp,.h,.xml,.env.example,"
         ".gitignore,.dockerfile,.makefile,.cfg,.ini,.log,.r,.rb,.php,.swift,.kt"
     )

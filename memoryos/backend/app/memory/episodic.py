@@ -4,6 +4,7 @@ Read/write conversation turns to PostgreSQL.
 Every query is scoped by project_id (Rules.md §2).
 """
 
+import json
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -15,6 +16,51 @@ from app.core.logging import get_logger
 from app.db.models import MemoryEpisode
 
 logger = get_logger("memory.episodic")
+
+_ATTACH_PREFIX = "[[MEMORYOS_FILES:"
+
+
+def encode_message_with_attachments(
+    message: str,
+    attachments: list[dict] | None,
+) -> str:
+    """Embed attachment metadata cleanly inside episode content for session persistence."""
+    clean_msg = (message or "").strip()
+    if not attachments:
+        return message
+    meta_json = json.dumps(attachments, separators=(",", ":"), default=str)
+    if clean_msg:
+        return f"{_ATTACH_PREFIX}{meta_json}]]\n{clean_msg}"
+    return f"{_ATTACH_PREFIX}{meta_json}]]"
+
+
+def decode_message_attachments(raw_content: str) -> tuple[str, list[dict]]:
+    """Extract (clean_text, attachments_list) from an episode content string."""
+    if not raw_content or not raw_content.startswith(_ATTACH_PREFIX):
+        return raw_content, []
+    header, sep, rest = raw_content.partition("\n")
+    if not header.endswith("]]"):
+        return raw_content, []
+    meta_str = header[len(_ATTACH_PREFIX) : -2]
+    try:
+        parsed = json.loads(meta_str)
+        if isinstance(parsed, list):
+            valid = [a for a in parsed if isinstance(a, dict) and a.get("id") and a.get("filename")]
+            return (rest if sep else ""), valid
+    except Exception:
+        pass
+    return raw_content, []
+
+
+def plain_episode_text(raw_content: str) -> str:
+    """Return human-readable text without metadata tags for prompts, BM25, and previews."""
+    text, attachments = decode_message_attachments(raw_content)
+    if text and text.strip():
+        return text
+    if attachments:
+        names = ", ".join(str(a.get("filename", "file")) for a in attachments)
+        return f"Shared file(s): {names}"
+    return ""
 
 
 async def store_episode(
@@ -194,7 +240,7 @@ async def list_sessions(
     sessions = [
         {
             "session_id": str(row.session_id),
-            "first_message": (row.first_message or "")[:200],
+            "first_message": plain_episode_text(row.first_message or "")[:200],
             "started_at": row.started_at.isoformat(),
             "last_activity": row.last_activity.isoformat(),
             "turn_count": row.turn_count,

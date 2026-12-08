@@ -4,12 +4,13 @@
  */
 
 import { create } from 'zustand';
-import { chatApi } from '../api/client';
+import { chatApi, type ChatFileAttachment } from '../api/client';
 
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  attachments?: ChatFileAttachment[];
   sourcesUsed?: number;
   timestamp: string;
   isStreaming?: boolean;
@@ -28,8 +29,13 @@ interface ChatState {
   isLoading: boolean;
   error: string | null;
   switchProject: (projectId: string) => void;
-  sendMessage: (projectId: string, message: string) => Promise<void>;
+  sendMessage: (
+    projectId: string,
+    message: string,
+    attachments?: ChatFileAttachment[]
+  ) => Promise<void>;
   sendMessageStream: (projectId: string, message: string) => Promise<void>;
+  removeAttachmentFromMessages: (projectId: string, fileId: string, filename?: string) => void;
   clearChat: () => void;
   setSessionId: (id: string | null) => void;
   loadSession: (messages: ChatMessage[]) => void;
@@ -91,11 +97,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
   },
 
-  sendMessage: async (projectId, message) => {
+  sendMessage: async (projectId, message, attachments = []) => {
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
       role: 'user',
       content: message,
+      attachments: attachments.length > 0 ? attachments : undefined,
       timestamp: new Date().toISOString(),
     };
 
@@ -117,6 +124,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         chatApi.send(projectId, {
           message,
           session_id: get().sessionId || undefined,
+          attachments: attachments.length > 0 ? attachments : undefined,
         })
       );
 
@@ -147,6 +155,32 @@ export const useChatStore = create<ChatState>((set, get) => ({
         (!err.response ? 'Cannot reach the server. Please check your connection.' : 'Failed to send message. Please try again.');
       set({ error: errorMsg, isLoading: false });
     }
+  },
+
+  removeAttachmentFromMessages: (projectId, fileId, filename) => {
+    const filterList = (msgs: ChatMessage[]) =>
+      msgs
+        .map((m) => {
+          if (!m.attachments || m.attachments.length === 0) return m;
+          const remaining = m.attachments.filter(
+            (att) => att.id !== fileId && (!filename || att.filename !== filename)
+          );
+          return { ...m, attachments: remaining.length > 0 ? remaining : undefined };
+        })
+        .filter((m) => m.role !== 'user' || m.content.trim().length > 0 || (m.attachments && m.attachments.length > 0));
+
+    set((state) => {
+      const updatedCurrent = state.activeProjectId === projectId ? filterList(state.messages) : state.messages;
+      const existingCache = state.byProject[projectId];
+      const updatedCache = existingCache
+        ? { ...existingCache, messages: filterList(existingCache.messages) }
+        : existingCache;
+
+      return {
+        messages: updatedCurrent,
+        byProject: updatedCache ? { ...state.byProject, [projectId]: updatedCache } : state.byProject,
+      };
+    });
   },
 
   sendMessageStream: async (projectId, message) => {

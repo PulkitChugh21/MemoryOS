@@ -111,7 +111,7 @@ async def bm25_search_project(
     The index is rebuilt per query — project memory is small enough for this.
     Caching can be added later if needed.
     """
-    from app.memory.episodic import get_recent_episodes
+    from app.memory.episodic import get_recent_episodes, plain_episode_text
     from app.memory.structured import get_all_facts_text
 
     # Gather all searchable content
@@ -120,13 +120,15 @@ async def bm25_search_project(
     # Episodes (conversation turns)
     episodes = await get_recent_episodes(db, project_id, limit=200)
     for ep in episodes:
-        all_documents.append({
-            "id": str(ep.id),
-            "content": ep.content,
-            "source_type": "conversation",
-            "role": ep.role,
-            "created_at": ep.created_at.isoformat() if ep.created_at else "",
-        })
+        clean_ep = plain_episode_text(ep.content)
+        if clean_ep:
+            all_documents.append({
+                "id": str(ep.id),
+                "content": clean_ep,
+                "source_type": "conversation",
+                "role": ep.role,
+                "created_at": ep.created_at.isoformat() if ep.created_at else "",
+            })
 
     # Structured facts
     facts_text = await get_all_facts_text(db, project_id, limit=200)

@@ -67,9 +67,21 @@ export const projectsApi = {
 };
 
 // --- Chat API ---
+export interface ChatFileAttachment {
+  id: string;
+  filename: string;
+  size_bytes: number;
+  version: number;
+  chunk_count: number;
+  facts_extracted?: number;
+  mime_type?: string;
+}
+
 export const chatApi = {
-  send: (projectId: string, data: { message: string; session_id?: string }) =>
-    api.post(`/chat/${projectId}`, data),
+  send: (
+    projectId: string,
+    data: { message: string; session_id?: string; attachments?: ChatFileAttachment[] }
+  ) => api.post(`/chat/${projectId}`, data),
   streamUrl: (projectId: string) => `${API_BASE}/chat/${projectId}/stream`,
 };
 
