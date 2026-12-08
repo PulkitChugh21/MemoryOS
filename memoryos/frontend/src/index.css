@@ -7,14 +7,14 @@
    ============================================================ */
 
 @theme {
-  --color-ink: #0a1e42;
-  --color-surface: #112b5c;
-  --color-surface-raised: #183a78;
-  --color-surface-glass: rgba(17, 43, 92, 0.88);
+  --color-ink: #040b1c;
+  --color-surface: #07122b;
+  --color-surface-raised: #0b1a3d;
+  --color-surface-glass: rgba(7, 18, 43, 0.94);
   --color-text-primary: #ffffff;
-  --color-text-muted: #dbe7ff;
+  --color-text-muted: #dbe6ff;
   --color-recall: #ffffff;
-  --color-recall-bright: #e8f0ff;
+  --color-recall-bright: #edf2ff;
   --color-stale: #fde68a;
   --color-conflict: #fecaca;
   --color-healthy: #ffffff;
@@ -107,7 +107,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 0 30px rgba(255, 255, 255, 0.32), 0 4px 16px rgba(4, 14, 34, 0.45);
+  box-shadow: 0 0 30px rgba(255, 255, 255, 0.32), 0 4px 16px rgba(2, 6, 16, 0.55);
   transform: translateY(-2px);
 }
 
@@ -192,65 +192,11 @@ code, pre, .mono { font-family: var(--font-mono); }
 
 .card:hover {
   border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 8px 32px rgba(4, 14, 34, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 32px rgba(2, 6, 16, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.16);
   transform: translateY(-2px);
 }
 
 .card:hover::before { opacity: 1; }
-
-/* ============================================
-   ANIMATED BACKGROUND GRADIENTS
-   ============================================ */
-.bg-gradient-animated {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.bg-gradient-animated::before {
-  content: '';
-  position: absolute;
-  width: 600px;
-  height: 600px;
-  top: -200px;
-  right: -100px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, transparent 70%);
-  animation: float-slow 20s ease-in-out infinite;
-}
-
-.bg-gradient-animated::after {
-  content: '';
-  position: absolute;
-  width: 500px;
-  height: 500px;
-  bottom: -150px;
-  left: -100px;
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.14) 0%, transparent 70%);
-  animation: float-slow 25s ease-in-out infinite reverse;
-}
-
-@keyframes float-slow {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  33% { transform: translate(30px, -30px) scale(1.05); }
-  66% { transform: translate(-20px, 20px) scale(0.95); }
-}
-
-/* ============================================
-   GRID PATTERN BACKGROUND
-   ============================================ */
-.bg-grid {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-  background-size: 60px 60px;
-  mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
-}
 
 /* ============================================
    CHAT — Markdown Rendering
@@ -368,7 +314,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(4, 14, 34, 0.78);
+  background: rgba(2, 6, 16, 0.82);
   backdrop-filter: blur(8px);
   z-index: 100;
   padding: 24px;
@@ -382,7 +328,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 20px;
   padding: 32px;
-  box-shadow: 0 24px 64px rgba(4, 14, 34, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 64px rgba(2, 6, 16, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.12);
   animation: slide-up 0.3s ease-out;
 }
 
@@ -472,7 +418,7 @@ code, pre, .mono { font-family: var(--font-mono); }
    STAT CARDS & DIVIDERS
    ============================================ */
 .stat-card {
-  background: rgba(17, 43, 92, 0.78);
+  background: rgba(7, 18, 43, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   padding: 14px 18px;
@@ -481,7 +427,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 
 .stat-card:hover {
   border-color: rgba(255, 255, 255, 0.22);
-  background: rgba(24, 58, 120, 0.9);
+  background: rgba(11, 26, 61, 0.95);
 }
 
 .divider {
@@ -520,7 +466,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .chat-bubble--user {
-  background: linear-gradient(135deg, #1b4388, #14336b);
+  background: linear-gradient(135deg, #0c1d44, #081533);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.32);
   border-bottom-right-radius: 4px;

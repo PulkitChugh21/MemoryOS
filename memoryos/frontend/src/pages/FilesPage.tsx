@@ -221,7 +221,7 @@ export default function FilesPage() {
       <header style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '12px 24px', borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
-        backdropFilter: 'blur(12px)', background: 'rgba(10, 30, 66, 0.9)',
+        backdropFilter: 'blur(12px)', background: 'rgba(4, 11, 28, 0.94)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
@@ -301,7 +301,7 @@ export default function FilesPage() {
                   onClick={(e) => e.stopPropagation()}
                   style={{
                     marginTop: '14px', padding: '14px 16px', borderRadius: '12px',
-                    background: 'rgba(10, 30, 66, 0.78)', border: '1px solid rgba(255, 255, 255, 0.24)',
+                    background: 'rgba(4, 11, 28, 0.85)', border: '1px solid rgba(255, 255, 255, 0.24)',
                     textAlign: 'left', fontSize: '12px', color: 'var(--color-text-muted)',
                     lineHeight: '20px',
                   }}

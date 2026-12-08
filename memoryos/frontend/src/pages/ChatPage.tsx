@@ -385,7 +385,7 @@ export default function ChatPage() {
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '12px 24px', borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
-          flexShrink: 0, backdropFilter: 'blur(12px)', background: 'rgba(10, 30, 66, 0.9)',
+          flexShrink: 0, backdropFilter: 'blur(12px)', background: 'rgba(4, 11, 28, 0.94)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
@@ -482,7 +482,7 @@ export default function ChatPage() {
                         borderRadius: '18px',
                         ...(msg.role === 'user'
                           ? {
-                              background: 'linear-gradient(135deg, #1d468c, #14336b)',
+                              background: 'linear-gradient(135deg, #0c1d44, #081533)',
                               color: '#ffffff',
                               border: '1px solid rgba(255, 255, 255, 0.32)',
                               borderBottomRightRadius: '4px',
@@ -505,7 +505,7 @@ export default function ChatPage() {
                                   style={{
                                     display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
                                     padding: '8px 10px', borderRadius: '10px',
-                                    background: 'rgba(10, 30, 66, 0.55)',
+                                    background: 'rgba(4, 11, 28, 0.68)',
                                     border: '1px solid rgba(255, 255, 255, 0.24)',
                                   }}
                                 >
@@ -719,7 +719,7 @@ export default function ChatPage() {
         <aside
           style={{
             width: '280px', borderLeft: '1px solid rgba(255, 255, 255, 0.16)',
-            background: 'rgba(17, 43, 92, 0.72)', backdropFilter: 'blur(12px)',
+            background: 'rgba(7, 18, 43, 0.85)', backdropFilter: 'blur(12px)',
             overflowY: 'auto', padding: '24px', flexShrink: 0,
           }}
         >

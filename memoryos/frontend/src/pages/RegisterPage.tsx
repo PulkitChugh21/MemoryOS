@@ -50,8 +50,6 @@ export default function RegisterPage() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', position: 'relative', overflow: 'hidden' }}>
-      <div className="bg-gradient-animated" />
-      <div className="bg-grid" />
 
       {/* Left hero panel */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '60px', position: 'relative', zIndex: 1 }}>
@@ -94,7 +92,7 @@ export default function RegisterPage() {
             border: '1px solid rgba(255, 255, 255, 0.22)',
             borderRadius: '20px',
             padding: '40px 32px',
-            boxShadow: '0 16px 64px rgba(4, 14, 34, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.12)',
+            boxShadow: '0 16px 64px rgba(2, 6, 16, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.12)',
           }}
         >
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '4px' }}>

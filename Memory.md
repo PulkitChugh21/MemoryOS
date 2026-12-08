@@ -201,7 +201,7 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-08 | Replaced per-request `NullPool` handshakes with bounded `QueuePool` (45s recycle) + `AUTOCOMMIT` read-only pool (`run_readonly` with automatic stale-socket retry), batched Gemini embeddings & Qdrant upserts (`_known_collections` cache), eliminated `list_sessions` N+1 queries, parallelized `upload_file`/`chat` I/O, added `/memory/{id}/overview`, and enabled React Query caching/prefetching across project sections |
 | 2026-12-08 | Kept read pool in explicit transaction mode (`BEGIN`/`ROLLBACK`, no `AUTOCOMMIT`) so Supavisor port 6543 pins Postgres backends between `asyncpg` prepare & execute steps, and consolidated `timeline`/`overview`/`chat` DB reads onto single pooled sessions |
 | 2026-12-08 | Added `.pptx` slide/table/notes extraction via `python-pptx`, plus persistent chat file attachment cards (with or without prompt text) stored inline in episode records and synchronized with Project Files for direct in-chat download & removal |
-| 2026-12-08 | Redesigned complete frontend palette to Navy Blue (`#0a1e42` / `#112b5c` / `#183a78`) & White (`#ffffff` / `#dbe7ff`), rethemed `favicon.svg` + `index.html`, and removed the glowing dot left of `MemoryOS` across auth & dashboard pages |
+| 2026-12-08 | Redesigned complete frontend palette to very dark Navy Blue (`#040b1c` / `#07122b` / `#0b1a3d`) & White (`#ffffff` / `#dbe6ff`), removed `.bg-grid` and `.bg-gradient-animated` for a plain background, rethemed `favicon.svg` + `index.html`, and removed the glowing dot left of `MemoryOS` across auth & dashboard pages |
 
 ## 📝 How to Update This File
 

@@ -168,11 +168,9 @@ export default function ProjectsPage() {
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--color-ink)', position: 'relative' }}>
-      <div className="bg-gradient-animated" />
-      <div className="bg-grid" />
 
       {/* Header */}
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 28px', borderBottom: '1px solid rgba(255, 255, 255, 0.16)', position: 'relative', zIndex: 10, backdropFilter: 'blur(12px)', background: 'rgba(10, 30, 66, 0.9)' }}>
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 28px', borderBottom: '1px solid rgba(255, 255, 255, 0.16)', position: 'relative', zIndex: 10, backdropFilter: 'blur(12px)', background: 'rgba(4, 11, 28, 0.94)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <span style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 700, color: '#ffffff', letterSpacing: '-0.02em' }}>MemoryOS</span>
           <span className="badge badge--recall" style={{ marginLeft: '8px' }}>Phase 2</span>
@@ -194,7 +192,7 @@ export default function ProjectsPage() {
           </button>
 
           {showUserMenu && (
-            <div style={{ position: 'absolute', top: '100%', right: 0, marginTop: '8px', width: '220px', background: 'var(--color-surface)', border: '1px solid rgba(255, 255, 255, 0.22)', borderRadius: '14px', padding: '6px', boxShadow: '0 16px 48px rgba(4, 14, 34, 0.65)', zIndex: 50, animation: 'slide-up 0.2s ease-out' }}>
+            <div style={{ position: 'absolute', top: '100%', right: 0, marginTop: '8px', width: '220px', background: 'var(--color-surface)', border: '1px solid rgba(255, 255, 255, 0.22)', borderRadius: '14px', padding: '6px', boxShadow: '0 16px 48px rgba(2, 6, 16, 0.75)', zIndex: 50, animation: 'slide-up 0.2s ease-out' }}>
               <button onClick={() => { setShowProfile(true); setShowUserMenu(false); }} style={{ width: '100%', textAlign: 'left', padding: '10px 14px', background: 'transparent', border: 'none', color: 'var(--color-text-primary)', fontSize: '14px', cursor: 'pointer', borderRadius: '10px', transition: 'background 0.15s' }}
                 onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-surface-raised)'}
                 onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
