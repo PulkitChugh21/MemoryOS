@@ -1,229 +1,175 @@
 # MemoryOS — Architecture
 
 *Companion to `PRD.md` (what/why) and `Rules.md` (constraints). This file
-is the how: system layers, data flow, folder structure, and tech stack.*
+is the how: system layers, implemented pipelines, folder structure, and tech stack.*
 
 ## 1. System Architecture Overview
 
-MemoryOS is composed of 8 layers. Data flows top-down from interfaces
-through ingestion, memory storage, and self-healing, before being
-assembled into a context-enriched prompt for the LLM.
+MemoryOS is composed of 8 layers. Data flows from interfaces through ingestion, memory storage, and retrieval before assembling a context-enriched prompt for Gemini, followed by background post-turn persistence and fact extraction.
 
-| Layer | Responsibility | Key Technologies |
-|---|---|---|
-| 1. Interface Layer | All user entry points | React, VS Code API, Click CLI, FastAPI SDK |
-| 2. API Gateway & Auth | Security, routing, multi-tenancy | JWT, OAuth2, RBAC |
-| 3. Ingestion Pipeline | Parse, chunk, embed, deduplicate | Tree-sitter, Gemini Embeddings |
-| 4. Memory Store | 3-tier persistent memory | Supabase PostgreSQL, Qdrant, Redis, Neo4j (later) |
-| 5. Self-Healing Engine | Conflict detection, staleness, consolidation | Celery, LLM judge, TTL scoring |
-| 6. Retrieval Layer | Hybrid search, re-rank, context assembly | BM25, Qdrant, re-ranking |
-| 7. LLM Orchestration | Prompt building, streaming, tool execution | Gemini API, Jinja2 |
-| 8. Infrastructure | Cloud + self-hosted deployment | Railway, Vercel, Docker |
+| Layer | Responsibility | Key Technologies | Status |
+|---|---|---|---|
+| 1. Interface Layer | Web app (desktop/tablet/mobile), planned IDE & CLI | React 19, Vite 8, VS Code / CLI *(Phase 2.5)* | Web live; VS Code/CLI next |
+| 2. API Gateway & Auth | Security, routing, per-user isolation | FastAPI, JWT (`python-jose` + `bcrypt`), CORS | Live |
+| 3. Ingestion Pipeline | Parse, chunk, batch-embed, version & diff | `pypdf`, `python-docx`, `python-pptx`, `tiktoken`, Gemini | Live |
+| 4. Memory Store | 3-tier persistent memory + versioned file storage | Supabase PostgreSQL (`QueuePool`), Supabase Storage, Qdrant | Live |
+| 5. Self-Healing Engine | Conflict resolution, staleness, consolidation, gaps | Celery, Upstash Redis, LLM judge, TTL sweeps | **Next (Phase 3)** |
+| 6. Retrieval Layer | Hybrid search, RRF fusion, re-rank, context assembly | Qdrant semantic + `rank-bm25` + RRF (`k=60`) | Live |
+| 7. LLM Orchestration | Prompt building, fallback chain, fact extraction | `gemini-3.5-flash-lite` + `gemini-flash-lite-latest` | Live |
+| 8. Infrastructure | Managed cloud hosting | Railway (backend), Vercel (frontend) | Live |
 
-## 2. Web / App Flow
+## 2. Web / App Flows (Implemented)
 
-### 2.1 Chat Request Flow (core loop)
+### 2.1 Chat Request Flow (Core Loop)
 ```
-User sends message (web / VS Code / CLI)
+User sends message and/or attached file(s) from web workspace
+        │  (if files attached, upload & index first via /files/upload)
+        ▼
+API Gateway — verify Bearer JWT, verify user owns project_id
         │
         ▼
-API Gateway — verify JWT, resolve org_id + project_id
+Parallel Context Retrieval (`chat.py` + `retrieval.py` + `episodic.py`)
+   1. Fetch recent session turns + structured `memory_facts` (pooled readonly session)
+   2. Embed query (`gemini-embedding-001`, 3072-dim)
+   3. Hybrid search: semantic (`Qdrant`) + keyword (`rank-bm25`)
+   4. Fuse via RRF (`k=60`) + re-rank (`rrf_score*0.5 + recency*0.3 + source_boost*0.2`)
+   5. Assemble top context chunks + facts within token budget
         │
         ▼
-Retrieval Layer
-   1. Embed the query (Gemini text-embedding-004)
-   2. Hybrid search: semantic (Qdrant) + keyword (BM25)
-   3. Re-rank: relevance_score * 0.6 + recency_score * 0.4
-   4. (Phase 4+) Traverse knowledge graph, +2 hops max
-   5. Assemble top-8 chunks, summarise if over budget
-        │
+LLM Orchestration — Prompt Builder + Gemini (`gemini-3.5-flash-lite` -> fallback)
+        │  returns concise markdown/KaTeX answer + sources_used + session_id
         ▼
-LLM Orchestration — build prompt (system prompt + retrieved context
-   + new message) → stream response from Gemini via SSE
-        │
-        ▼
-Self-Healing Engine (async, after response is sent)
-   - Extract new facts/preferences/files/action items from the turn
-   - Check for contradictions against existing memory_facts
-   - Tag confidence + source on everything stored
-        │
-        ▼
-Memory Store — write to memory_episodes (always) and memory_facts
-   (when a durable fact was extracted)
+Background Post-Turn Tasks (non-blocking after response returns)
+   - Store user & assistant turns (`memory_episodes`, including inline `attachments` JSON)
+   - Batch-embed turn chunks & upsert into Qdrant (`uuid5` deterministic IDs)
+   - Extract structured facts (`llm/fact_extractor.py`) into `memory_facts`
 ```
 
-### 2.2 File Upload Flow
+### 2.2 File Upload & Chat Attachment Flow
 ```
-User uploads file → Supabase Storage
+User drops/attaches file(s) (FilesPage or ChatPage, up to 10 MB)
         │
         ▼
-Ingestion Pipeline — parse (Tree-sitter for code, plain text otherwise),
-   chunk, embed each chunk
+Parse content (`file_processor.py`):
+   - Text / code / web / config -> UTF-8 decode with fallback
+   - `.pdf` -> text extraction via `pypdf`
+   - `.docx` -> paragraphs & tables via `python-docx`
+   - `.pptx` -> slide text, tables & speaker notes via `python-pptx`
         │
         ▼
-Check for existing version of this file
-   → if found: generate diff, surface to user
-   → store new version, keep old version with timestamp
-        │
-        ▼
-Write chunks + embeddings to Qdrant; write file metadata to Postgres
+Parallel Ingestion:
+   - Upload binary to Supabase Storage (`{project_id}/v{version}/{filename}`)
+   - Chunk text (500 tokens, 100 overlap) & batch-embed (`gemini-embedding-001`)
+   - Upsert file chunk points (`uuid5`) to Qdrant
+   - If filename already exists in project: increment version + generate Gemini AI diff summary
+   - Insert `ProjectFile` row; if uploaded from chat, also store inline attachment ref on `MemoryEpisode`
 ```
 
-### 2.3 Self-Healing Background Loop (Celery, runs continuously)
+### 2.3 Self-Healing Background Loop *(Planned — Next: Phase 3)*
 ```
-Every N minutes:
-  - Staleness sweep: flag memory_facts past their domain TTL as is_stale
-  - Consolidation sweep: compress episodes older than 30 days into
-    summaries (mark is_compressed = true)
-  - Conflict sweep: LLM judge compares related facts, writes rows to
-    memory_conflicts where contradictions are found
+Scheduled & Event-Driven Celery Worker (`app/worker.py` + Upstash Redis):
+  - Staleness sweep: flag `memory_facts` past domain TTL (`code` 7d, `decisions` 30d, `goals` 90d)
+  - Consolidation sweep: compress `memory_episodes` > 30 days into summaries (`is_compressed = true`)
+  - Conflict sweep: LLM judge compares related facts, inserts unresolved rows in `memory_conflicts`
+  - Gap detector: surface low-confidence retrieval alerts and targeted follow-up questions
 ```
 
-## 3. The Three-Tier Memory System
+## 3. The Memory System Tiers
 
-### Tier 1 — Episodic Memory
-Full chronological record of every conversation turn/session. Old
-sessions are compressed into summaries by background workers.
-- **Storage**: Supabase PostgreSQL (+ TimescaleDB extension for time-series efficiency)
-- **TTL Policy**: Raw turns: 30 days → compressed summaries: indefinite
+### Tier 1 — Episodic Memory (`episodic.py`) ✅
+Full chronological record of conversations, sessions, and inline `attachments` metadata in Supabase PostgreSQL (`memory_episodes`).
 
-### Tier 2 — Semantic Memory
-Vector embeddings of all project knowledge for fuzzy, intent-based retrieval.
-- **Storage**: Qdrant Cloud (HNSW indexing, cosine similarity)
-- **Embedding Model**: Gemini text-embedding-004 (768-dim, free tier)
+### Tier 2 — Semantic Memory (`semantic.py`) ✅
+Vector embeddings in Qdrant Cloud (`project_{project_id}_memories`, `3072-dim` cosine similarity, `gemini-embedding-001`, cached `_known_collections` check).
 
-### Tier 3 — Structured Memory
-Hard facts and preferences as key-value/relational records. Exact-match
-queryable. Never expires unless explicitly updated.
-- **Storage**: Supabase PostgreSQL (relational) + Upstash Redis (fast cache)
-- **Entities**: projects, facts, files, decisions, people, preferences
+### Tier 3 — Structured Memory (`structured.py`) ✅
+Key-value project facts (`decision`, `preference`, `entity`, `tech_stack`, `goal`, `milestone`, `open_question`) stored in `memory_facts` and injected directly into prompts.
 
-### Tier 4 — Knowledge Graph (Phase 4+)
-Relationships between entities across all memory tiers.
-- **Storage**: Neo4j or a PostgreSQL graph extension
+### Tier 4 — Knowledge Graph *(Planned — Phase 4)*
+Entity relationships across memory tiers (Neo4j or PostgreSQL graph extension).
 
-## 4. Tech Stack
+## 4. Tech Stack (Current Production)
 
 ### Backend
-- FastAPI (Python) — async REST API, OpenAPI auto-docs
-- SQLAlchemy (async) + Alembic — ORM and migrations
-- Qdrant Python client — vector store read/write
-- google-generativeai SDK — Gemini LLM + embeddings
-- Celery + Redis — background job queue (self-healing workers)
-- python-jose + passlib — JWT auth + bcrypt hashing
-- structlog — structured JSON logging
-- tiktoken — token counting for context budget
-- rank-bm25 — keyword retrieval, no external service needed
+- **FastAPI (`0.115.12`) + Uvicorn** — async REST API + OpenAPI docs
+- **SQLAlchemy (`2.0.41` async) + `asyncpg` + Alembic** — split `QueuePool` write engine + explicit-transaction readonly engine (`run_readonly` stale-socket retry), Supavisor/PgBouncer `statement_cache_size=0` compatibility
+- **`qdrant-client` (`1.14.2`)** — async-wrapped (`asyncio.to_thread`) vector operations
+- **`google-generativeai` (`0.8.5`)** — `gemini-3.5-flash-lite` + `gemini-flash-lite-latest` fallback, `gemini-embedding-001` embeddings
+- **Parsers & Search:** `rank-bm25`, `pypdf`, `python-docx`, `python-pptx`, `tiktoken`
+- **Auth & Ops:** `python-jose[cryptography]`, `passlib[bcrypt]`, `bcrypt`, `email-validator` (MX/DNS checks), `structlog`, `supabase` Storage client
+- **Phase 3 Planned:** `celery` + `upstash-redis` background worker
 
 ### Frontend
-- React 18 + Vite — SPA with HMR
-- Tailwind CSS — utility-first styling (see `Design.md` for tokens)
-- Zustand — global state (auth, project, chat)
-- TanStack Query — server state, caching, refetch
-- Socket.IO client — real-time streaming responses
-- React Router v6 — client-side routing
-- shadcn/ui — accessible component primitives
+- **React 19 + TypeScript 6 + Vite 8** — responsive SPA
+- **Tailwind CSS v4** (`@tailwindcss/vite`) + responsive breakpoint CSS (`src/index.css`)
+- **TanStack Query (`@tanstack/react-query`)** — workspace overview caching & sibling view prefetching
+- **Zustand** — auth & chat session state (`authStore.ts`, `chatStore.ts`)
+- **React Router v6** — protected routes
+- **ReactMarkdown** (`remark-gfm`, `remark-math`, `rehype-katex`) & **Axios**
 
 ### Infrastructure
-- Railway — backend + Celery worker hosting
-- Vercel — frontend hosting, global CDN
-- Supabase — PostgreSQL, Auth, file storage
-- Qdrant Cloud — vector database
-- Upstash — Redis (REST-based, serverless-friendly)
+- **Railway** — FastAPI backend (and upcoming Phase 3 Celery worker)
+- **Vercel** — React frontend CDN with SPA rewrites
+- **Supabase** — PostgreSQL (Supavisor pooler) + Storage buckets
+- **Qdrant Cloud** — managed vector collections
+- **Upstash Redis** — serverless Redis for Phase 3 Celery / fast caching
 
-## 5. Database Schema (summary — see phase files for full column detail)
+## 5. Database Schema
 
-- `users` — id, email, name, org_id, preferences
-- `projects` — id, owner_id, org_id, name, tech_stack, status
-- `memory_episodes` — episodic tier: role, content, summary, embedding_id, confidence
-- `memory_facts` — structured tier: fact_type, key, value, source, confidence, is_stale, ttl_days
-- `memory_conflicts` — conflict_type, fact_a_id, fact_b_id, resolution
+- `users` — id, email, name, hashed_password, preferences, timestamps (`lazy="select"`)
+- `projects` — id, owner_id, name, project_type, description, tech_stack, timestamps
+- `memory_episodes` — id, project_id, session_id, role, content, summary, attachments (JSON), embedding_id, confidence, created_at
+- `memory_facts` — id, project_id, fact_type, key, value, source, confidence, is_stale, ttl_days, timestamps *(implemented Phase 2)*
+- `project_files` — id, project_id, filename, size_bytes, mime_type, storage_path, version, diff_summary, chunk_count, uploaded_at *(implemented Phase 2)*
+- `memory_conflicts` — conflict_type, fact_a_id, fact_b_id, resolution, status *(planned Phase 3)*
 
-Qdrant collection per project: `project_{project_id}_memories`, 768-dim
-vectors, cosine distance, payload indexed on `source_type` and `created_at`.
+Qdrant collection per project: `project_{project_id}_memories`, **`3072-dim`** vectors (`gemini-embedding-001`), cosine distance.
 
-## 6. Folder & File Structure
+## 6. Folder & File Structure (Actual + Planned)
 
 ```
-memoryos/
-├── backend/
-│   ├── app/
-│   │   ├── main.py                    # FastAPI app entrypoint
-│   │   ├── worker.py                  # Celery worker entrypoint
-│   │   ├── api/
-│   │   │   ├── auth.py                # /auth/* routes
-│   │   │   ├── projects.py            # /projects/* routes
-│   │   │   ├── chat.py                # /chat/* routes (SSE streaming)
-│   │   │   ├── memory.py              # /memory/* routes
-│   │   │   ├── files.py               # /files/* routes
-│   │   │   └── health.py              # /health route
-│   │   ├── core/
-│   │   │   ├── config.py              # env var loading (pydantic settings)
-│   │   │   ├── security.py            # JWT, password hashing
-│   │   │   └── logging.py             # structlog setup
-│   │   ├── db/
-│   │   │   ├── models.py              # SQLAlchemy ORM models
-│   │   │   ├── session.py             # async DB session factory
-│   │   │   └── rls.sql                # Row Level Security policies
-│   │   ├── memory/
-│   │   │   ├── episodic.py            # episodic tier read/write
-│   │   │   ├── semantic.py            # Qdrant read/write
-│   │   │   ├── structured.py          # facts read/write
-│   │   │   ├── retrieval.py           # hybrid search + re-rank
-│   │   │   └── self_healing/
-│   │   │       ├── conflict_resolver.py
-│   │   │       ├── staleness_detector.py
-│   │   │       ├── consolidator.py
-│   │   │       └── gap_detector.py
-│   │   ├── llm/
-│   │   │   ├── gemini_client.py       # Gemini API wrapper
-│   │   │   ├── prompt_builder.py      # assembles system + context + message
-│   │   │   └── embeddings.py          # embedding generation
-│   │   └── schemas/                   # Pydantic request/response models
-│   ├── alembic/                       # DB migrations
-│   ├── tests/
-│   ├── .env.example
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── main.tsx
-│   │   ├── App.tsx
-│   │   ├── pages/                     # Login, Register, ProjectList, Chat, MemoryTimeline, Settings
-│   │   ├── components/
-│   │   │   ├── ui/                    # shadcn/ui primitives
-│   │   │   ├── chat/
-│   │   │   ├── memory/
-│   │   │   └── layout/
-│   │   ├── store/                     # Zustand slices
-│   │   ├── api/                       # React Query hooks
-│   │   ├── styles/                    # Tailwind config, design tokens
-│   │   └── lib/
-│   ├── index.html
-│   ├── vite.config.ts
-│   └── tailwind.config.js
-├── vscode-extension/                  # Phase 2+
-├── cli/                                # Phase 2+
-├── sdks/                               # Phase 4+: python/, javascript/, go/
-└── docs/
-    ├── PRD.md
-    ├── Architecture.md
-    ├── Rules.md
-    ├── Phases.md
-    ├── Design.md
-    └── Memory.md
+MemoryOS_Project/
+├── PRD.md / Architecture.md / Design.md / Memory.md / Phases.md / Rules.md / README.md
+└── memoryos/
+    ├── backend/
+    │   ├── app/
+    │   │   ├── main.py                # FastAPI entrypoint, CORS, global error handler
+    │   │   ├── worker.py              # [Phase 3] Celery worker entrypoint
+    │   │   ├── api/                   # auth.py, projects.py, chat.py, files.py, memory.py, health.py
+    │   │   ├── core/                  # config.py, security.py, logging.py
+    │   │   ├── db/                    # models.py, session.py (write + readonly pools)
+    │   │   ├── llm/                   # gemini_client.py, prompt_builder.py, embeddings.py, fact_extractor.py
+    │   │   ├── memory/
+    │   │   │   ├── episodic.py, semantic.py, structured.py, bm25_search.py, retrieval.py, file_processor.py
+    │   │   │   └── self_healing/      # [Phase 3] conflict_resolver.py, staleness_detector.py, consolidator.py, gap_detector.py
+    │   │   └── schemas/__init__.py
+    │   ├── alembic/                   # Migrations (b3e7f2a1c504 live on Supabase)
+    │   ├── tests/                     # test_core_and_phase2.py
+    │   └── requirements.txt
+    ├── frontend/
+    │   ├── public/favicon.svg
+    │   ├── src/
+    │   │   ├── main.tsx, App.tsx, index.css
+    │   │   ├── api/client.ts          # Axios client + API wrappers
+    │   │   ├── lib/                   # queryClient.ts, fileUtils.ts
+    │   │   ├── pages/                 # LoginPage, RegisterPage, ProjectsPage, ChatPage, FilesPage, TimelinePage
+    │   │   └── store/                 # authStore.ts, chatStore.ts
+    │   ├── README.md, index.html, package.json, vercel.json
+    ├── vscode-extension/              # [Phase 2.5] Deferred editor extension
+    └── cli/                           # [Phase 2.5] Deferred CLI (`memoryos ask / push / status`)
 ```
 
 ## 7. Environment Variables Reference
 
 | Variable | Where to Get It |
 |---|---|
-| GEMINI_API_KEY | aistudio.google.com → API Keys |
-| DATABASE_URL | Supabase → Settings → Database → Connection string |
-| SUPABASE_URL | Supabase → Settings → API → Project URL |
-| SUPABASE_SERVICE_KEY | Supabase → Settings → API → service_role key |
-| QDRANT_URL | Qdrant Cloud → Cluster → Endpoint |
-| QDRANT_API_KEY | Qdrant Cloud → Cluster → API Key |
-| UPSTASH_REDIS_REST_URL | Upstash Console → REST API → Endpoint |
-| UPSTASH_REDIS_REST_TOKEN | Upstash Console → REST API → Token |
-| JWT_SECRET_KEY | Generate: `openssl rand -hex 32` |
-| CORS_ORIGINS | Your Vercel domain (comma-separated) |
+| `GEMINI_API_KEY` | aistudio.google.com → API Keys |
+| `DATABASE_URL` | Supabase → Settings → Database → Supavisor Pooler connection string |
+| `SUPABASE_URL` | Supabase → Settings → API → Project URL |
+| `SUPABASE_SERVICE_KEY` | Supabase → Settings → API → `service_role` key |
+| `QDRANT_URL` | Qdrant Cloud → Cluster → Endpoint |
+| `QDRANT_API_KEY` | Qdrant Cloud → Cluster → API Key |
+| `UPSTASH_REDIS_REST_URL` | Upstash Console → REST API → Endpoint *(Phase 3 worker / caching)* |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Console → REST API → Token *(Phase 3 worker / caching)* |
+| `JWT_SECRET_KEY` | Generated 32-byte hex secret |
+| `CORS_ORIGINS` | Vercel production domain (comma-separated) |

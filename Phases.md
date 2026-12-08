@@ -12,53 +12,48 @@ ahead of the current phase.*
 **Goal:** A live, deployed, working AI assistant with basic memory and multi-user auth.
 
 - ✅ FastAPI backend with full async SQLAlchemy + Supabase PostgreSQL
-- ✅ JWT Auth — registration, login, profile management
-- ✅ Episodic memory: store and retrieve conversation history per project
-- ✅ Gemini API integration — LLM responses + gemini-embedding-001 (3072-dim)
-- ✅ Qdrant vector store — embed and search conversation chunks
-- ✅ Premium React web app — auth flow, project management, chat interface
-- ✅ Railway + Vercel deployment — live public URL
+- ✅ JWT Auth — registration, login, email/password validation, profile management, account delete
+- ✅ Episodic memory: store and retrieve conversation history per project and session
+- ✅ Gemini API integration (`gemini-3.5-flash-lite` + `gemini-flash-lite-latest` fallback) & `gemini-embedding-001` (`3072-dim`)
+- ✅ Qdrant vector store — embed and search conversation chunks per project namespace
+- ✅ React web app — auth flow, project management, chat interface with markdown + KaTeX rendering
+- ✅ Railway + Vercel deployment — live public URLs
 
-**Ships:** `users`, `projects`, `memory_episodes` tables · auth + project +
-basic chat endpoints · the Master System Prompt with RULE-1, 2, 4, 5, 7, 8
-active (RULE-3 self-healing runs in basic recency-only form; RULE-6 file
-versioning is stubbed, fully built in Phase 2).
+**Shipped:** `users`, `projects`, `memory_episodes` tables · auth + project +
+chat + memory endpoints · Master System Prompt with RULE-1, 2, 4, 5, 7, 8 active.
 
 ---
 
-## Phase 2 — Multi-Modal Ingestion (Weeks 7–12) ✅ COMPLETE
+## Phase 2 — Multi-Modal Ingestion, Performance & Responsive UI (Weeks 7–12) ✅ COMPLETE
 
-**Goal:** Users can share files, code, and data — all remembered and versioned.
+**Goal:** Users can share files, documents, code, and structured project knowledge — fast, versioned, and accessible across all devices.
 
-- ✅ File upload + versioning (Supabase Storage, diff on re-upload)
-- ✅ Structured memory store — fact extraction from conversations via Gemini
-- ✅ Hybrid search — BM25 keyword + semantic combined with RRF fusion (k=60)
-- ✅ Memory timeline UI — scrollable project history view with filter chips
-- ✅ File management page — drag-and-drop upload, version badges, delete
-- ✅ Chat integration — file upload from chat, facts sidebar, hybrid retrieval
-- 🔜 VS Code extension skeleton — deferred to Phase 2.5
-- 🔜 CLI tool — `memoryos ask` / `push` / `status` — deferred to Phase 2.5
+- ✅ Multi-format document & file upload (`pypdf` for `.pdf`, `python-docx` for `.docx`, `python-pptx` for `.pptx`, code, web, config/logs up to 10 MB) + Supabase Storage versioning (`{project_id}/v{version}/{filename}`) + real Gemini AI diff summaries
+- ✅ Structured memory store (`memory_facts`) — automatic Gemini fact extraction from conversations
+- ✅ Hybrid search — BM25 keyword (`rank-bm25`) + semantic (`Qdrant`) combined via RRF fusion (`k=60`) and recency/source-type re-ranking
+- ✅ Persistent in-chat file attachments (send with or without text, stored in episode history & Project Files, downloadable/removable directly from chat)
+- ✅ Performance overhaul — bounded Supavisor-safe SQLAlchemy `QueuePool` (write + readonly pools), batch Gemini embeddings & Qdrant upserts, combined `/memory/{id}/overview`, and frontend TanStack React Query caching/prefetching
+- ✅ Memory Timeline UI (`/timeline/:projectId`) with event category filters and expandable detail cards
+- ✅ File Management UI (`/files/:projectId`) with drag-and-drop upload, supported-formats drawer, Version History modal, and delete
+- ✅ Responsive Bioluminescent Midnight UI across desktop, tablet, and smartphone (`100dvh` chat, slide-over Memory drawer, viewport-clamped two-column Profile Settings modal, single-screen mobile auth screens)
+- 🔜 **Deferred to Phase 2.5 (Optional Developer Interfaces):** VS Code extension skeleton (`vscode-extension/`) and CLI tool (`cli/` — `memoryos ask` / `push` / `status`)
 
-**Ships:** `memory_facts` + `project_files` tables · file + memory/search endpoints · RULE-6
-(file versioning) fully implemented · retrieval upgraded from
-semantic-only to hybrid (semantic + BM25) with RRF fusion + recency re-ranking.
+**Shipped:** `memory_facts` + `project_files` tables (`b3e7f2a1c504` live migration) · `/files/*` + `/memory/*` endpoints · hybrid retrieval · multi-format ingestion & version diffs.
 
 ---
 
-## Phase 3 — Self-Healing (Weeks 13–18)
+## Phase 3 — Self-Healing Memory (Weeks 13–18) 🔜 NEXT UP
 
-**Goal:** Memory stays accurate automatically — no user maintenance needed.
+**Goal:** Memory stays accurate automatically — no manual cleanup needed.
 
-- Celery worker infrastructure on Railway (background jobs)
-- Conflict resolver — LLM judge detects and flags contradictions
-- Staleness TTL scoring — domain-aware decay (code 7d, decisions 30d, goals 90d)
-- Memory consolidator — compresses old episodes into summaries nightly
-- Gap detector — low-confidence retrievals trigger proactive user prompts
-- Memory health dashboard — coverage score, freshness, conflict count
+- Celery worker infrastructure on Railway (`app/worker.py` + Upstash Redis)
+- Conflict resolver (`conflict_resolver.py`) — `memory_conflicts` table + LLM judge detects and flags contradicting `memory_facts`
+- Staleness TTL scoring (`staleness_detector.py`) — domain-aware decay sweeps (code 7d, decisions 30d, goals 90d)
+- Memory consolidator (`consolidator.py`) — compresses old conversation episodes (`> 30 days`) into summaries cleanly
+- Knowledge gap detector (`gap_detector.py`) — prompts users cleanly when retrieval confidence is low
+- Memory health dashboard UI — coverage score, freshness percentage, unresolved conflict count, and resolution workflows
 
-**Ships:** `memory_conflicts` table · conflict + health endpoints · RULE-3
-(self-healing) fully implemented with all 4 sub-steps (contradiction
-check, surfacing, recency/confidence scoring, TTL staleness flagging).
+**Will Ship:** `memory_conflicts` table · conflict + self-healing health endpoints · RULE-3 (self-healing) active end-to-end.
 
 ---
 
@@ -66,20 +61,14 @@ check, surfacing, recency/confidence scoring, TTL staleness flagging).
 
 **Goal:** Production-ready multi-org platform with full RBAC and public API.
 
-- Multi-tenancy — hard namespace isolation per org, Row Level Security
+- Multi-tenancy — hard namespace isolation per org, Row Level Security (`rls.sql`)
 - RBAC — owner, admin, member, viewer roles at org + project level
-- Knowledge graph (Neo4j or PostgreSQL graph extension) — entity relationships
+- Knowledge graph (Tier 4: Neo4j or PostgreSQL graph extension) — entity relationships (`+2` hops traversal)
 - Public REST API — versioned, documented, rate-limited
 - Python, JavaScript, and Go SDKs
 - Self-hosted Helm chart — full Kubernetes deployment package
 
-**Ships:** Tier 4 (Knowledge Graph) becomes active · retrieval strategy
-adds graph traversal (+2 hops) as its final step · RULE-7 (multi-user
-isolation) extends from per-user to per-org with role checks within an org.
-
-**Sub-sequencing note:** build multi-tenancy + RBAC first (it touches
-every existing table), knowledge graph second (additive to hybrid search),
-public API + SDKs last (needs a stable surface to document).
+**Sub-sequencing note:** Build multi-tenancy + RBAC first (touches existing tables), knowledge graph second (additive to hybrid search), and public API + SDKs last.
 
 ---
 
@@ -94,20 +83,12 @@ public API + SDKs last (needs a stable surface to document).
 - Shared team memory + real-time collaboration
 - SaaS billing (Stripe) + usage analytics dashboard
 
-**Sequencing note:** don't build all six speculatively. Prioritize by what
-real users from Phases 1–4 actually ask for. If monetizing, build Stripe
-billing first regardless of which integration follows. Real-time
-collaboration is the most technically complex item — sequence it last.
+**Sequencing note:** Prioritize by validated user demand across Phases 1–4; sequence Stripe billing early when monetizing and real-time collaboration last.
 
 ---
 
 ## How to Use This File With Antigravity
 
-- Start a fresh Antigravity session per phase, not one continuous session
-  for the whole project — this keeps its working context focused.
-- Feed it, in order: `PRD.md` → `Architecture.md` → `Rules.md` → the
-  relevant phase section above.
-- Tell it explicitly: "Build exactly what's described for this phase. Do
-  not implement anything from later phases yet."
-- Update `Memory.md` as work completes, so the next session (or the next
-  person) knows exactly where things stand.
+- Start a focused session per phase or milestone, feeding `PRD.md` → `Architecture.md` → `Rules.md` → the active phase section above.
+- Build strictly what belongs to the active phase without jumping ahead to Phase 4–5 systems.
+- Update `Memory.md` and affected documentation files as work finishes so project memory stays accurate.

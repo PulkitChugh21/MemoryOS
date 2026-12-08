@@ -1,164 +1,109 @@
 # 🧠 MemoryOS
 
-> A universal, enterprise-grade, persistent AI workspace that remembers project history, decisions, and shared data — so users never have to repeatedly explain their context to an AI assistant.
+> A universal, enterprise-grade, persistent AI workspace that remembers project history, decisions, and shared files — so users never have to repeatedly explain their context to an AI assistant.
 
 MemoryOS gives AI assistants **persistent long-term memory** instead of treating every conversation as an isolated session.
 
-It combines **episodic, semantic, and structured memory** with a planned **self-healing memory engine** that can detect and repair stale or contradictory knowledge.
+It combines **episodic, semantic, and structured memory** with hybrid retrieval (`Qdrant` + `BM25` + `RRF`) and is now ready for **Phase 3 (Self-Healing Memory)** to detect stale facts, resolve contradictions, compress older episodes, and highlight memory health automatically.
 
-🌐 **Live Demo:** [memory-os-gamma.vercel.app](https://memory-os-gamma.vercel.app)
+🌐 **Live Web App:** [https://memory-os-gamma.vercel.app](https://memory-os-gamma.vercel.app)  
+⚙️ **Live API:** [https://memoryos-production-cf09.up.railway.app](https://memoryos-production-cf09.up.railway.app)
 
 ---
 
 ## 🎯 Why MemoryOS?
 
-Today's AI assistants are powerful, but their memory is limited to individual conversations or manually provided context.
+Today's AI assistants are powerful, but their memory is limited to individual conversations or manually pasted context.
 
-When working on a long-running project, users repeatedly have to explain:
+When working on a long-running project, users repeatedly have to re-explain:
 
 - What happened previously
-- Which decisions were made
-- Why those decisions were made
-- What the current project state is
-- Which information is still relevant
+- Which architectural or product decisions were made and why
+- What the current project state and tech stack are
+- Files, documents, code, or specifications shared in earlier sessions
 
-MemoryOS eliminates this repeated context-sharing by creating a **persistent memory layer between users and AI assistants**.
-
-Instead of starting every conversation from scratch, the assistant retrieves relevant information from previous interactions and provides context-aware responses.
+MemoryOS eliminates that repetition tax by creating a **persistent, project-isolated memory layer** between users and Gemini.
 
 ---
 
-## ✨ Features
+## ✨ What Has Been Built So Far
 
-### Phase 1 — Foundation ✅
-- 🧠 **Episodic Memory** — Every conversation stored chronologically
-- 🔍 **Semantic Search** — Vector-based retrieval finds relevant context by meaning
-- 🔗 **Cross-Session Recall** — AI remembers across sessions, no re-explaining needed
-- 💬 **Context-Aware Chat** — Gemini-powered responses enriched with project memory
-- 📊 **Memory Stats Dashboard** — Real-time episode, session, and vector counts
-- 🎨 **Premium UI** — Glassmorphism, animated gradients, micro-animations
-- ✏️ **Project Management** — Create, rename, delete projects with confirmation modals
-- 📝 **Markdown Rendering** — Code blocks, headings, math notation (KaTeX) in AI responses
-- 💭 **Thinking Indicator** — Animated cycling status messages while AI generates
-- 👤 **User Management** — Update profile, change password, delete account
-- 🔐 **JWT Auth** — Secure registration, login, and session management
-- 🔒 **Project Isolation** — Each project has its own memory namespace
+### Phase 1 — Foundation ✅ Complete & Live
+- 🧠 **Episodic Memory** — Full chronological storage of every conversation turn per project and session
+- 🔍 **Semantic Search** — `gemini-embedding-001` (`3072-dim`) vector indexing & retrieval in Qdrant Cloud
+- 🔗 **Cross-Session Recall** — Recent Sessions sidebar selector + cross-session memory retrieval
+- 💬 **Context-Aware Chat** — `gemini-3.5-flash-lite` primary LLM with `gemini-flash-lite-latest` fallback, concise structured prompts, and retry/backoff
+- 📊 **Memory Stats Dashboard** — Live episode, session, vector, structured fact, and file counts
+- 📝 **Rich Markdown & Math** — GitHub-flavored Markdown, syntax code blocks, and KaTeX math notation
+- 👤 **Auth & Account Management** — Registration (with email DNS/MX & password complexity validation), JWT login, profile editing, password change, and account deletion
+- ✏️ **Project Management & Isolation** — Create, rename, and delete projects with strict per-user namespace isolation
 
-### Phase 2 — Multi-Modal Ingestion ✅
-- 📁 **File Upload & Versioning** — Upload text, code, PDF (`.pdf`), and Word (`.docx`) files (up to 10MB), auto-chunked and embedded into memory with version tracking & AI diffs
-- 🧠 **Structured Facts** — AI automatically extracts decisions, preferences, tech stack, goals from conversations
-- 🔍 **Hybrid Search** — BM25 keyword + semantic search fused via Reciprocal Rank Fusion (RRF)
-- 📅 **Memory Timeline** — Chronological view of all memory events (conversations, files, facts) with filter chips
-- 📎 **Chat File Upload** — Upload files directly from the chat input bar
-- 🧩 **Facts Sidebar** — Extracted project knowledge displayed alongside chat
-- 📄 **File Management Page** — Drag-and-drop upload, file list, version history, delete
+### Phase 2 — Multi-Modal Ingestion, Performance & UX Polish ✅ Complete & Live
+- 📄 **Multi-Format Document Ingestion** — Upload text, code, config/logs, **PDF (`.pdf`)**, **Word (`.docx`)**, and **PowerPoint (`.pptx`)** files up to 10 MB via `pypdf`, `python-docx`, and `python-pptx` (with `/files/supported-types` endpoint and expandable UI format guide)
+- 🔄 **File Versioning & AI Diff Summaries** — Re-uploading a matching filename stores versioned objects (`{project_id}/v{version}/{filename}`) in Supabase Storage, updates Qdrant chunk vectors (`uuid5`), and generates real Gemini diff summaries with a **Version History** modal & per-version download
+- 📎 **Persistent Chat File Attachments** — Attach and send one or multiple files inline in chat (with or without accompanying prompt text); uploaded files persist inside chat messages, sync automatically to Project Files, and support direct in-chat **Download** and **Remove**
+- 🧠 **Structured Facts (Tier 3)** — Background Gemini fact extraction (`decision`, `preference`, `entity`, `tech_stack`, `goal`, `milestone`, `open_question`) surfaced in the prompt and right-hand Facts panel
+- ⚡ **Hybrid Search (Semantic + BM25 + RRF)** — Combines Qdrant semantic results with in-memory `rank-bm25` keyword scores using Reciprocal Rank Fusion (`k=60`) and recency/source-type re-ranking
+- 📅 **Memory Timeline** — Chronological event viewer across conversations, file uploads/updates, and extracted facts with filter chips and expandable details
+- 🚀 **Low-Latency Pooling & Caching** — Bounded Supavisor-safe SQLAlchemy `QueuePool` (explicit transaction read/write pools with stale-socket retry), batched Gemini embeddings & Qdrant upserts (`_known_collections` cache), parallelized chat retrieval + background indexing, combined `GET /memory/{id}/overview`, and frontend TanStack React Query caching/prefetching
+- 🎨 **Bioluminescent Midnight UI & Responsive Layout** — Jellyfish-inspired deep abyssal palette (`#020916`, `#07122b`, `#53457d` → `#2e3e91` → `#0d68b9` blends, `#6cb6ff` & `#d6b8e0` accents, `#f5f7ff` crisp text), plain radial background, clean dot-free UI, single-screen mobile auth screens, two-column viewport-clamped **Profile Settings** modal, `100dvh` chat shell, and a slide-over **🧠 Memory** drawer across desktop, tablet, and smartphone viewports
+- 🧪 **Automated Verification** — Backend test suite (`tests/test_core_and_phase2.py`) and TypeScript + Vite production builds (`tsc -b && vite build`)
 
 ---
 
 ## 🧠 Memory Architecture
 
-### 🕒 Episodic Memory (Tier 1)
-Stores events and conversations chronologically — **what happened and when**.
+### 🕒 Episodic Memory (Tier 1) ✅
+Stores conversations, attachments, and session history chronologically in PostgreSQL — **what happened and when**.
 
-### 🔍 Semantic Memory (Tier 2)
-Vector-based retrieval finds relevant context by meaning — **relevant knowledge even when wording differs**.
+### 🔍 Semantic Memory (Tier 2) ✅
+Vector embeddings (`3072-dim`) of conversation turns and parsed document/code chunks in Qdrant — **meaning-based retrieval across phrasing differences**.
 
 ### 📊 Structured Memory (Tier 3) ✅
-Explicit facts, entities, and relationships extracted by AI — **decisions, preferences, tech stack, goals, milestones**.
+Explicit key-value project facts extracted automatically by Gemini — **decisions, tech stack, goals, preferences, open questions, and milestones**.
 
-### 🩹 Self-Healing Memory *(Planned — Phase 3)*
-Auto-detect and repair stale, contradictory, or duplicated knowledge.
+### 🩹 Self-Healing Memory *(Next: Phase 3 🔜)*
+Automated background workers to detect contradicting facts, score domain-aware staleness TTLs, compress older conversation turns into summaries, and surface memory gaps/health metrics.
 
 ---
 
 ## 🔄 How It Works
 
 ```text
-User Message / File Upload
+User Message / Attached File(s)
+    │
+    ├──► Parse & Chunk (.pdf, .docx, .pptx, code, text) ──► Supabase Storage + ProjectFile DB
     │
     ▼
-Embed Query (Gemini Embeddings)
-    │
-    ▼
-Hybrid Retrieval
-    │
-    ├── Semantic Search (Qdrant vectors)
-    ├── BM25 Keyword Search (rank-bm25)
-    └── RRF Fusion (k=60) + Re-ranking
+Parallel Context Retrieval
+    ├── Structured Facts (PostgreSQL pooled read)
+    ├── Episodic Recent Turns + Conversation History
+    ├── Semantic Search (Gemini Embedding 001 → Qdrant 3072-dim)
+    └── BM25 Keyword Search (rank-bm25) → RRF Fusion (k=60) + Re-ranking
            │
            ▼
-    Build Prompt
-    │
-    ├── Structured Facts (high-confidence project knowledge)
-    ├── Retrieved Memory Chunks (hybrid search results)
-    └── Recent Conversation History
+    Prompt Builder (Facts + Ranked Context + History + Budget Guard)
            │
            ▼
-    Gemini LLM → Context-Aware Response
+    Gemini 3.5 Flash-Lite → Context-Aware Response
            │
            ▼
-    Store (DB + Qdrant + Extract Facts)
+    Background Post-Turn Pipeline (persist turn, batch-embed vectors, extract facts)
 ```
 
 ---
 
-## 🏗️ Architecture
+## 🏗️ Tech Stack
 
-```text
-                     ┌─────────────────────┐
-                     │      React UI       │
-                     │  Vite + TypeScript   │
-                     │   (Vercel)          │
-                     └──────────┬──────────┘
-                                │
-                                ▼
-                     ┌─────────────────────┐
-                     │      FastAPI        │
-                     │      Backend        │
-                     │    (Railway)        │
-                     └──────────┬──────────┘
-                                │
-          ┌─────────────────────┼─────────────────────┐
-          │                     │                     │
-          ▼                     ▼                     ▼
-   ┌──────────────┐      ┌──────────────┐      ┌──────────────┐
-   │   Supabase   │      │    Qdrant    │      │    Gemini    │
-   │  PostgreSQL  │      │ Vector Store │      │  LLM + Embed │
-   │  + Storage   │      │              │      │              │
-   └──────────────┘      └──────────────┘      └──────────────┘
-```
-
-**Tech Stack:**
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, TypeScript, Vite, Zustand, ReactMarkdown, KaTeX |
-| Backend | Python 3.12+, FastAPI, SQLAlchemy, Alembic, rank-bm25, pypdf, python-docx |
-| Database | Supabase PostgreSQL (connection pooler) + Supabase Storage |
-| Vectors | Qdrant Cloud (3072-dim embeddings) |
-| AI | Gemini 3.5 Flash-Lite (LLM) + Flash-Lite fallback, Gemini Embedding 001, Gemini Fact Extraction |
-| Auth | JWT (PyJWT + bcrypt) |
-| Deploy | Railway (backend), Vercel (frontend) |
-
----
-
-## 🚧 Project Status
-
-**Current Phase: Phase 2 — Multi-Modal Ingestion ✅ COMPLETE**
-
-### Phase 1 — Foundation ✅
-Core AI assistant, authentication, project isolation, episodic + semantic memory, premium web application. **Deployed and live.**
-
-### Phase 2 — Multi-Modal Ingestion ✅
-File upload & versioning, structured memory (fact extraction), hybrid search (BM25 + semantic + RRF), memory timeline UI, chat integration. **Deployed and live.**
-
-### Phase 3 — Self-Healing Memory 🔜
-Conflict detection, contradiction resolution, memory staleness scoring, consolidation, knowledge-gap detection.
-
-### Phase 4 — Enterprise Scale 🔜
-Multi-tenancy, RBAC, knowledge graph, public REST API, SDKs, rate limiting.
-
-### Phase 5 — Ecosystem 🔜
-GitHub/Jira/Notion integrations, IDE extensions, shared team memory, real-time collaboration, SaaS billing.
+| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4, TanStack Query, Zustand, ReactMarkdown, KaTeX, Axios |
+| **Backend** | Python 3.12+, FastAPI, Async SQLAlchemy (`QueuePool`), Alembic, `rank-bm25`, `pypdf`, `python-docx`, `python-pptx`, `tiktoken` |
+| **Database & Storage** | Supabase PostgreSQL (Supavisor pooler) + Supabase Storage (versioned files) |
+| **Vectors** | Qdrant Cloud (`3072-dim` cosine collections per project) |
+| **AI Models** | `gemini-3.5-flash-lite` (with `gemini-flash-lite-latest` fallback) & `gemini-embedding-001` |
+| **Auth** | PyJWT / `python-jose` + `bcrypt` |
+| **Deploy** | Railway (FastAPI backend), Vercel (React frontend) |
 
 ---
 
@@ -168,32 +113,58 @@ GitHub/Jira/Notion integrations, IDE extensions, shared team memory, real-time c
 memoryos/
 ├── backend/
 │   ├── app/
-│   │   ├── api/          # Route handlers
-│   │   │   ├── auth.py       # Registration, login, profile
-│   │   │   ├── chat.py       # Chat with hybrid retrieval + fact extraction
-│   │   │   ├── files.py      # File upload, download, versioning (Phase 2)
-│   │   │   ├── health.py     # Health check + diagnostics
-│   │   │   ├── memory.py     # Episodes, facts, timeline, stats
-│   │   │   └── projects.py   # Project CRUD
-│   │   ├── core/         # Config, security, logging
-│   │   ├── db/           # SQLAlchemy models + session
-│   │   ├── llm/          # Gemini client, embeddings, prompt builder, fact extractor
-│   │   ├── memory/       # Memory subsystems
-│   │   │   ├── episodic.py       # Tier 1: conversation storage
-│   │   │   ├── semantic.py       # Tier 2: Qdrant vector store
-│   │   │   ├── structured.py     # Tier 3: facts CRUD (Phase 2)
-│   │   │   ├── bm25_search.py    # BM25 keyword search (Phase 2)
-│   │   │   ├── retrieval.py      # Hybrid retrieval + RRF fusion
-│   │   │   └── file_processor.py # File parsing, chunking, embedding (Phase 2)
-│   │   └── schemas/      # Pydantic request/response models
-│   ├── alembic/          # Database migrations
+│   │   ├── api/
+│   │   │   ├── auth.py            # Registration, login, profile update, password, delete
+│   │   │   ├── chat.py            # Hybrid-retrieval chat + parallel retrieval + background indexing
+│   │   │   ├── files.py           # Multi-format upload, version history, AI diffs, download, delete
+│   │   │   ├── health.py          # /health + readiness checks
+│   │   │   ├── memory.py          # /overview, episodes, sessions, facts, timeline, stats
+│   │   │   └── projects.py        # Project CRUD
+│   │   ├── core/                  # config.py, security.py, logging.py
+│   │   ├── db/                    # models.py, session.py (write pool + readonly pool)
+│   │   ├── llm/                   # gemini_client.py, embeddings.py, fact_extractor.py, prompt_builder.py
+│   │   ├── memory/
+│   │   │   ├── episodic.py        # Tier 1: episodes & sessions
+│   │   │   ├── semantic.py        # Tier 2: Qdrant batch upsert & semantic search
+│   │   │   ├── structured.py      # Tier 3: structured facts CRUD
+│   │   │   ├── bm25_search.py     # Pure-Python BM25 keyword search
+│   │   │   ├── retrieval.py       # Hybrid semantic + BM25 RRF fusion
+│   │   │   ├── file_processor.py  # Parsing (.pdf/.docx/.pptx/code/text), chunking, diffs, storage
+│   │   │   └── self_healing/      # Phase 3 package placeholder
+│   │   └── schemas/               # Pydantic request/response contracts
+│   ├── alembic/                   # Database migrations (PgBouncer compatible)
+│   ├── tests/                     # test_core_and_phase2.py
 │   └── requirements.txt
-├── frontend/
-│   └── src/
-│       ├── api/          # Axios client + API methods
-│       ├── pages/        # React pages (Login, Register, Projects, Chat, Files, Timeline)
-│       └── store/        # Zustand state management
+└── frontend/
+    ├── public/favicon.svg
+    └── src/
+        ├── api/client.ts          # Axios client, interceptors, API modules
+        ├── lib/
+        │   ├── fileUtils.ts       # Shared file icons, size & date formatting helpers
+        │   └── queryClient.ts     # TanStack React Query configuration
+        ├── pages/                 # LoginPage, RegisterPage, ProjectsPage, ChatPage, FilesPage, TimelinePage
+        └── store/                 # authStore.ts, chatStore.ts
 ```
+
+---
+
+## 🔜 What's Next (Roadmap)
+
+### Next Part of the Project: **Phase 3 — Self-Healing Memory** *(Plus Optional Phase 2.5 Developer Interfaces)*
+1. **Optional Phase 2.5 — Developer Surfaces:**
+   - VS Code extension (`vscode-extension/`) for capturing workspace edits and recalling project memory inside the editor
+   - CLI (`cli/`) for terminal workflows (`memoryos ask`, `memoryos push`, `memoryos status`)
+2. **Phase 3 — Self-Healing Engine (Core Upcoming Build):**
+   - **Background Worker Queue:** Celery + Upstash Redis (`app/worker.py`) for idempotent scheduled & post-turn jobs
+   - **Conflict Resolver (`conflict_resolver.py`):** `memory_conflicts` table + LLM judge detecting contradictory `memory_facts` with user resolution UI
+   - **Staleness Detector (`staleness_detector.py`):** Domain-aware TTL decay sweeps (code 7d, architectural decisions 30d, goals 90d)
+   - **Memory Consolidator (`consolidator.py`):** Periodic compression of older raw conversation episodes (>30 days) into dense summaries (`is_compressed = true`)
+   - **Knowledge Gap Detector (`gap_detector.py`):** Prompts the user cleanly when retrieval confidence is low
+   - **Memory Health Dashboard:** UI displaying coverage score, freshness percentage, unresolved conflicts, and consolidation actions
+
+### Later Phases
+- **Phase 4 — Enterprise Scale:** Organization multi-tenancy, Row Level Security (RLS), RBAC roles, Knowledge Graph (Tier 4), public versioned REST API + Python/JS/Go SDKs, and self-hosted Helm/Docker packaging.
+- **Phase 5 — Ecosystem:** GitHub, Jira/Linear, and Notion sync, JetBrains/Neovim plugins, shared team memory, and SaaS billing.
 
 ---
 
@@ -202,64 +173,33 @@ memoryos/
 ### Prerequisites
 
 - Python 3.12+
-- Node.js 18+ & npm
-- Git
+- Node.js 20+ & npm
 - Google Gemini API key
 - Supabase project (PostgreSQL + Storage)
 - Qdrant Cloud cluster
 
-### Local Setup
+### Local Development
 
+**Backend:**
 ```bash
-# Clone the repository
-git clone https://github.com/PulkitChugh21/MemoryOS.git
-cd MemoryOS/memoryos/backend
-
-# Create and activate virtual environment
+cd memoryos/backend
 python -m venv venv
-```
-
-Windows:
-```powershell
-.\venv\Scripts\activate
-```
-
-Linux/Mac:
-```bash
-source venv/bin/activate
-```
-
-```bash
-# Install dependencies
+.\venv\Scripts\activate      # Windows (or: source venv/bin/activate on Linux/macOS)
 pip install -r requirements.txt
-
-# Run database migrations
 alembic upgrade head
-
-# Start the backend
 python -m app.main
 ```
 
-In a new terminal:
+**Frontend:**
 ```bash
 cd memoryos/frontend
 npm install
 npm run dev
 ```
 
-Create a `.env` file from `.env.example` and add your credentials.
+Create `.env` in `memoryos/backend` (see `.env.example`) and `.env.local` in `memoryos/frontend` (`VITE_API_URL=http://localhost:8000`).
 
-> **⚠️ Never commit `.env` or expose API keys, database credentials, service keys, or JWT secrets.**
-
-### Deployment
-
-| Service | Platform |
-|---|---|
-| Frontend | Vercel (auto-deploy from GitHub) |
-| Backend | Railway (auto-deploy from GitHub) |
-| Database | Supabase PostgreSQL (connection pooler) + Supabase Storage |
-| Vectors | Qdrant Cloud |
-| AI | Gemini API |
+> **⚠️ Never commit `.env` or expose API keys, database passwords, service keys, or JWT secrets.**
 
 ---
 
@@ -267,43 +207,10 @@ Create a `.env` file from `.env.example` and add your credentials.
 
 | Document | Description |
 |---|---|
-| `PRD.md` | Product requirements and feature definition |
-| `Architecture.md` | System architecture and technical design |
-| `Design.md` | Product and UI/UX design ("Synaptic Recall" theme) |
-| `Memory.md` | Project memory — status, decisions, what's next |
-| `Phases.md` | Development phases and roadmap |
-| `Rules.md` | Engineering rules and boundaries |
-
----
-
-## 🔒 Security
-
-MemoryOS uses environment variables for all sensitive configuration.
-
-**Never commit or publicly expose:**
-- API keys (Gemini, Qdrant)
-- Database passwords / connection strings
-- JWT secrets
-- `.env` files
-
----
-
-## 🤝 Contributing
-
-MemoryOS is under active development. If you find a bug or have an idea, feel free to open an issue or discussion.
-
----
-
-## 📌 Future Direction
-
-```text
-AI that remembers conversations
-        ↓
-AI that remembers projects
-        ↓
-AI that understands evolving knowledge
-        ↓
-AI with persistent, self-maintaining memory
-```
-
-> **MemoryOS — Give AI a memory worth remembering.**
+| [PRD.md](PRD.md) | Product requirements, problems solved, target users, and success criteria |
+| [Architecture.md](Architecture.md) | System layers, memory pipelines, DB schema, folder structure, and env vars |
+| [Design.md](Design.md) | Bioluminescent Midnight Ocean palette, typography, and responsive UI tokens |
+| [Memory.md](Memory.md) | Living project log — completed work, current status, next steps, and decisions |
+| [Phases.md](Phases.md) | Detailed 5-phase build roadmap and scope boundaries |
+| [Rules.md](Rules.md) | Approved stack constraints, security boundaries, and coding conventions |
+| [memoryos/frontend/README.md](memoryos/frontend/README.md) | Frontend architecture, routes, theme system, and scripts |

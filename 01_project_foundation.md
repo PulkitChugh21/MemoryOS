@@ -61,7 +61,7 @@ background workers. Users can "time-travel" back to any project state.
 Vector embeddings of all project knowledge: code, documentation, decisions,
 shared files. Powers fuzzy, intent-based retrieval.
 - **Storage**: Qdrant Cloud (HNSW indexing, cosine similarity)
-- **Embedding Model**: Gemini text-embedding-004 (768-dim, free tier)
+- **Embedding Model**: `gemini-embedding-001` (`3072-dim`, free tier)
 
 ### Tier 3 — Structured Memory
 Hard facts and user preferences stored as key-value pairs and relational
@@ -92,21 +92,27 @@ expertise required — Railway and Vercel handle all infrastructure.
 - FastAPI (Python) — main REST API framework, async, OpenAPI auto-docs
 - SQLAlchemy (async) + Alembic — ORM and database migrations
 - Qdrant Python client — vector store read/write
-- google-generativeai SDK — Gemini LLM + text-embedding-004
-- Celery + Redis — background job queue for self-healing workers
-- python-jose + passlib — JWT auth + bcrypt password hashing
+- google-generativeai SDK — Gemini LLM (`gemini-3.5-flash-lite` + fallback) + `gemini-embedding-001`
+- Celery + Redis — background job queue for self-healing workers (Phase 3)
+- python-jose + passlib + bcrypt — JWT auth + password hashing
 - structlog — structured JSON logging for Railway log drain
 - tiktoken — token counting for context window management
 - rank-bm25 — BM25 keyword retrieval (no external service needed)
+- pypdf, python-docx, python-pptx — PDF, Word, and PowerPoint text/table/notes ingestion
 
 ### Full Frontend Stack
-- React 18 + Vite — fast SPA with HMR
-- Tailwind CSS — utility-first styling
-- Zustand — lightweight global state (auth, project, chat)
-- TanStack Query (React Query) — server state, caching, refetch
-- Socket.IO client — real-time streaming AI responses
-- React Router v6 — client-side routing
-- shadcn/ui — accessible component library
+- React 19 + TypeScript + Vite 8 — fast SPA with HMR
+- Tailwind CSS v4 — styling + responsive Bioluminescent Midnight tokens
+- Zustand — lightweight global state (auth, active session, chat attachments)
+- TanStack Query (React Query) — cached server state, overview loading & prefetching
+- ReactMarkdown + remark-gfm + remark-math + rehype-katex — formatted markdown & math responses
+- React Router v6 — client-side protected routing
+- Axios — HTTP API client with JWT interceptors
+
+## Current Status & Next Milestone
+
+- **Completed:** Phase 1 (Foundation) and Phase 2 (Multi-Modal Ingestion — `.pdf`/`.docx`/`.pptx`/code/text uploads & version diffs, persistent chat attachments, hybrid RRF retrieval, structured facts, memory timeline, pooling & caching latency overhaul, Bioluminescent Midnight theme, and responsive desktop/tablet/mobile UI) are deployed and live on Railway + Vercel + Supabase + Qdrant.
+- **Next Up:** **Phase 3 — Self-Healing Memory** (Celery + Upstash Redis background worker, LLM conflict resolver + `memory_conflicts`, staleness TTL sweeps, nightly episode consolidation, proactive gap detection, and Memory Health Dashboard UI), plus optional **Phase 2.5** VS Code extension and CLI tool.
 
 ## Prerequisites (before any phase)
 

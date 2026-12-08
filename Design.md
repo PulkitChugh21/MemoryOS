@@ -1,138 +1,62 @@
 # MemoryOS — Design System
 
-*Companion to `Architecture.md` (frontend stack: React + Tailwind +
-shadcn/ui). This file is the single source of truth for color, type, and
-visual identity — Antigravity should derive every UI color/font decision
-from this file rather than defaulting to generic Tailwind/shadcn presets.*
+*Single source of truth for the live visual system in `memoryos/frontend/src/index.css` and UI components.*
 
-## 1. Design Concept: "Synaptic Recall"
+## 1. Design Concept: "Bioluminescent Midnight"
 
-MemoryOS's whole premise is memory that persists and repairs itself — like
-a living neural network rather than a static database. The visual system
-should feel like looking into an active memory store: a deep, calm base
-punctuated by small, precise signals showing memory state (fresh, stale,
-conflicted). This is a developer/enterprise tool used for long sessions —
-the design should stay quiet and legible by default, and reserve color for
-information that actually matters (memory health), not decoration.
-
-**Avoid:** the cream-background-plus-terracotta-serif look, the
-near-black-plus-single-neon-accent look, and the hairline-broadsheet look —
-all are current AI-generated-design defaults. MemoryOS's palette below is
-close in spirit to the "dark plus accent" family but is specifically tuned
-so color is functional (it encodes memory state), not just moody.
+MemoryOS uses a deep abyssal ocean aesthetic drawn from bioluminescent marine visuals: rich midnight-navy surfaces paired with smooth indigo-violet-to-azure blends and crisp white typography. Backgrounds remain calm and plain (no decorative grid overlays or flashing status dots) so dense project conversations, extracted facts, code blocks, and files remain effortless to read for long sessions across desktop, tablet, and smartphone screens.
 
 ## 2. Color Palette
 
-| Token | Hex | Role |
+| Token | Value | Role |
 |---|---|---|
-| `--ink` | `#0E1524` | Base background — deep indigo-black, "long-term storage" |
-| `--surface` | `#161F33` | Cards, panels, sidebar — one step up from base |
-| `--surface-raised` | `#1E2A45` | Modals, dropdowns, hover states |
-| `--text-primary` | `#E7ECF6` | Primary text on dark surfaces |
-| `--text-muted` | `#8B96AC` | Secondary text, labels, timestamps |
-| `--recall` | `#4FD1C5` | Primary brand accent — "synapse firing," active retrieval, links, primary buttons |
-| `--stale` | `#E8A33D` | Amber — memory flagged as stale by the Staleness Detector |
-| `--conflict` | `#E8617B` | Rose — memory_conflicts, contradictions, destructive actions |
-| `--healthy` | `#4ADE80` | Emerald — confirmed/high-confidence memory, success states |
+| `--color-ink` | `#020916` | Deep abyssal base background (`radial-gradient(ellipse at 50% 0%, #091538 0%, #020916 68%)`) |
+| `--color-surface` | `#07122b` | Cards, panels, modals, right sidebar, assistant chat bubbles (`rgba(12, 26, 62, 0.94)` → `rgba(6, 15, 36, 0.98)`) |
+| `--color-surface-raised` | `#0e1e48` | Inputs, dropdown hover states, secondary cards |
+| `--color-text-primary` | `#f5f7ff` | Primary headings, labels, chat content |
+| `--color-text-muted` | `#b8c4e0` | Secondary copy, timestamps, metadata |
+| `--color-recall` | `#6cb6ff` | Sky-azure accent — active links, highlights, focus borders, source counts |
+| `--color-recall-bright` | `#a6d4ff` | Inline code highlight & bright accent hover |
+| `--color-purple` | `#d6b8e0` | Pearl-lilac accent — version badges (`v2+`), hero text blends, hover edge sheen |
+| `--color-healthy` | `#67d5f7` | Soft cyan — healthy memory status & positive save confirmation |
+| `--color-stale` | `#ebd0a7` | Warm pearl — stale fact indicator `(Stale)` |
+| `--color-conflict` | `#f8a5b8` | Soft orchid-rose — error banners & destructive action controls |
 
-These map directly to real product states, not just arbitrary UI color:
-
-- **Recall (teal)** = memory is being actively retrieved right now
-- **Stale (amber)** = flagged by the self-healing TTL sweep
-- **Conflict (rose)** = a contradiction the Conflict Resolver found
-- **Healthy (green)** = high-confidence, up-to-date memory
-
-### Light Mode (secondary, for users who prefer it)
-| Token | Hex | Role |
-|---|---|---|
-| `--ink-light` | `#F7F8FB` | Background |
-| `--surface-light` | `#FFFFFF` | Cards, panels |
-| `--text-primary-light` | `#0E1524` | Primary text |
-| `--text-muted-light` | `#5B6478` | Secondary text |
-
-Accent colors (`--recall`, `--stale`, `--conflict`, `--healthy`) stay the
-same in both modes — they're slightly desaturated by ~8% in light mode to
-avoid vibrating against the white background.
+### Blended Gradient Tokens
+- **Primary Buttons & User Avatars:** `linear-gradient(135deg, #53457d 0%, #2e3e91 50%, #0d68b9 100%)` with pure `#ffffff` text and `1px solid rgba(214, 184, 224, 0.28)` border
+- **User Chat Bubble:** `linear-gradient(135deg, #3c3473 0%, #1d4294 52%, #0d68b9 100%)` with `#ffffff` text and dark translucent attachment sub-cards (`rgba(2, 9, 22, 0.58)`)
+- **Timeline Vertical Line:** `linear-gradient(to bottom, #d6b8e0, #6cb6ff, rgba(13, 104, 185, 0.14))`
 
 ## 3. Typography
 
 | Role | Typeface | Used For |
 |---|---|---|
-| Display | **Space Grotesk** | Page titles, section headers, the wordmark — geometric with a slightly technical, engineered character that fits a memory/systems product without tipping into cold/corporate |
-| Body | **Inter** | All UI copy, chat messages, buttons, labels — high legibility at small sizes, developer-familiar |
-| Data / Mono | **JetBrains Mono** | Code snippets, API endpoints, memory IDs, timestamps, the VS Code extension and CLI output |
+| Display | **Space Grotesk** | Brand wordmark, titles, section headings |
+| Body | **Inter** | Chat messages, inputs, buttons, metadata |
+| Data / Mono | **JetBrains Mono** | Inline code, fenced code blocks, version tags |
 
-### Type Scale
-| Level | Size / Line Height | Weight | Face |
-|---|---|---|---|
-| Display XL | 40px / 48px | 600 | Space Grotesk |
-| Display L | 28px / 36px | 600 | Space Grotesk |
-| Heading | 20px / 28px | 600 | Space Grotesk |
-| Body | 15px / 24px | 400 | Inter |
-| Body Small | 13px / 20px | 400 | Inter |
-| Caption / Label | 12px / 16px | 500, uppercase, +0.04em tracking | Inter |
-| Code / Data | 13px / 20px | 400 | JetBrains Mono |
+### Responsive Auth Brand Hierarchy
+- `.auth-brand` (**MemoryOS**): `56px` desktop → `46px` tablet → `36px` mobile (`font-weight: 700`)
+- `.auth-tagline`: `24px` desktop → `20px` tablet → `16px` mobile (`font-weight: 500`, strictly smaller than `.auth-brand`)
+- Auth hero displays only the brand name and tagline without extra descriptive paragraphs or bullet lists, allowing `/login` and `/register` to fit cleanly inside a single phone screen without vertical scrolling.
 
-Fonts load via Google Fonts or self-hosted `.woff2` — specify both in
-`frontend/src/styles/fonts.css` and reference as CSS variables
-(`--font-display`, `--font-body`, `--font-mono`) so Tailwind config
-consumes them rather than hardcoding font-family strings in components.
+## 4. Clean Surfaces & Status Indicators
 
-## 4. The Signature Element: "The Pulse"
+- **No Background Grid or Floating Orbs:** Plain fixed radial background across all pages.
+- **No Glowing Status Dots:** Do not place animated `.pulse` dots next to the website name, project names, active indicators, or upload confirmations. Status states are communicated cleanly through typography, color contrast, and crisp badges (e.g., `(Stale)`, `v2` `.version-badge`, and explicit confirmation banners).
+- **Accessibility:** Keyboard focus rings use `var(--color-recall)` (`#6cb6ff`), destructive/error states pair icon + explicit text messages, and `prefers-reduced-motion` is respected.
 
-Every place memory is referenced in the UI (a chat message drawing on
-past context, a fact card, a file version) gets a small dot/ring indicator
-next to it — **the Pulse** — colored by that memory's current state:
+## 5. Responsive Layout & Modal Rules
 
-- Teal, gently animating = actively retrieved for this response
-- Amber, static = stale, flagged by the self-healing engine
-- Rose, static = part of an unresolved conflict
-- Green, static = confirmed high-confidence memory
+| Breakpoint | Behavior |
+|---|---|
+| **Desktop (`> 960px`)** | Split-screen auth hero + card, multi-column projects grid (`repeat(auto-fill, minmax(min(100%, 280px), 1fr))`), permanent right `280px` Memory sidebar in chat |
+| **Tablet (`<= 960px`)** | Stacked centered auth hero & form, **🧠 Memory** header toggle opens a slide-over drawer (`chat-sidebar--open`) with backdrop overlay |
+| **Smartphone (`<= 640px`)** | Compact single-screen auth hero, wrapping `.app-header` and `.file-row` layouts, `100dvh` chat shell (adapts to mobile keyboards/browser chrome), hidden decorative message avatars (`.chat-avatar`), `92%` max-width chat bubbles, mobile modal padding (`20px 18px`) |
+| **Compact Phone (`<= 440px`)** | Secondary navbar badge/text labels collapse to icons (`.hide-on-xs`), username pill truncates cleanly (`.user-pill-name`) |
 
-This is the one recurring visual motif across every surface (web app,
-memory timeline, health dashboard, VS Code sidebar, CLI output where
-color is supported) — it's what makes MemoryOS's self-healing behavior
-*visible* rather than something that just happens invisibly in the
-background. Keep every other UI element quiet and disciplined so the
-Pulse is what people remember.
+- **Viewport-Safe Modals:** `.modal-overlay` supports `overflow-y: auto` and `.modal-card` enforces `max-height: calc(100dvh - 32px)` (`24px` on phones) + `overflow-y: auto`. **Profile Settings** (`ProjectsPage.tsx`) uses a balanced two-column grid (`Account Details` + `Change Password`) with a compact `Danger Zone` footer row so the entire dialog fits on screen at once on desktop and wraps cleanly on mobile.
 
-## 5. Layout Principles
+## 6. Upcoming UI Work (Phase 3)
 
-- **Density over whitespace-for-its-own-sake.** This is a working tool
-  used for hours at a time, not a marketing page — favor a compact,
-  information-dense layout (closer to a code editor or terminal) over
-  generous consumer-app padding.
-- **Sidebar + main pane** as the primary app shell: project/memory
-  navigation on the left, chat or content in the center, contextual memory
-  panel (facts, conflicts, health) foldable on the right.
-- **Motion is functional, not decorative.** The only animation that
-  matters is the Pulse's retrieval indicator and streaming text as
-  responses arrive — avoid page-load choreography or hover flourishes
-  that don't correspond to a real system event.
-- **Accessibility floor:** all color-coded states (Pulse colors) must also
-  be distinguishable by shape/label for colorblind users — pair color with
-  an icon or text label, never color alone. Maintain visible keyboard
-  focus rings using `--recall` at 2px. Respect `prefers-reduced-motion`
-  by disabling the Pulse's animation (keep the static color/shape).
-
-## 6. Tailwind Config Mapping
-
-```js
-// tailwind.config.js — extend, do not replace, shadcn/ui defaults
-colors: {
-  ink: '#0E1524',
-  surface: '#161F33',
-  'surface-raised': '#1E2A45',
-  'text-primary': '#E7ECF6',
-  'text-muted': '#8B96AC',
-  recall: '#4FD1C5',
-  stale: '#E8A33D',
-  conflict: '#E8617B',
-  healthy: '#4ADE80',
-},
-fontFamily: {
-  display: ['Space Grotesk', 'sans-serif'],
-  body: ['Inter', 'sans-serif'],
-  mono: ['JetBrains Mono', 'monospace'],
-}
-```
+- **Memory Health Dashboard & Badges:** Coverage score gauge, memory freshness meter, conflict count summary, and clean conflict side-by-side resolution cards (using the existing `#6cb6ff` / `#d6b8e0` / `#ebd0a7` / `#f8a5b8` tokens without introducing glowing dots).

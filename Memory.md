@@ -136,24 +136,30 @@ itself is meant to enforce for its users, so it should not go stale.*
   - [x] Live end-to-end API verification on Railway + Supabase + Qdrant passing (v1 upload, v2 re-upload + real AI diff, downloads of both versions, hybrid search chat recalling file content, fact extraction, timeline, stats)
   - [x] Added `.pdf` (`pypdf`), `.docx` (`python-docx`), and `.pptx` (`python-pptx`) text/table/notes extraction, `/files/supported-types` endpoint, versioned diff support across document re-uploads, and UI icons/format viewer
   - [x] Persistent in-chat file attachments (with or without accompanying prompt text), automatic saving to Project Files, and direct in-chat file removal & download controls
-  - [x] End-to-end latency & responsiveness overhaul: Supavisor-safe `QueuePool` + `AUTOCOMMIT` read pool (`run_readonly` retry recovery), single-query `list_sessions`/`stats`/`list_files`, parallelized `upload_file` & batch Gemini embeddings/Qdrant upserts, parallelized `chat` retrieval + background turn indexing, combined `/memory/{id}/overview`, and frontend React Query caching/prefetching across sections
+  - [x] End-to-end latency & responsiveness overhaul: Supavisor-safe `QueuePool` + explicit-transaction `run_readonly` retry recovery, single-query `list_sessions`/`stats`/`list_files`, parallelized `upload_file` & batch Gemini embeddings/Qdrant upserts, parallelized `chat` retrieval + background turn indexing, combined `/memory/{id}/overview`, and frontend React Query caching/prefetching across sections
+  - [x] Full UI & responsive redesign: applied bioluminescent jellyfish palette (`#020916` / `#07122b` / `#0e1e48`, `#53457d` → `#2e3e91` → `#0d68b9` blends, `#6cb6ff` & `#d6b8e0` accents, `#f5f7ff` crisp text), plain radial background (no grid overlay or glowing `.pulse` dots), compact two-column viewport-clamped `Profile Settings` modal, adaptive desktop/tablet/mobile layouts + `100dvh` chat shell + slide-over Memory drawer, and single-screen mobile auth screens (`MemoryOS` brand + tagline only)
   - [x] `.gitignore` audit — all secrets protected, real `tests/` suite unignored
+  - [x] Documentation synced (`README.md`, `memoryos/frontend/README.md`, `Architecture.md`, `Design.md`, `Phases.md`, `Memory.md`)
 
 ## 🔨 Currently Being Worked On
 
-- Nothing — Phase 2 is deployed, tested, and stable on Railway + Vercel + Supabase + Qdrant. (Note: Automated Chrome DevTools check was blocked because Chrome remote debugging wasn't enabled; UI verification in live Chrome can be re-run anytime once enabled.)
+- Phase 1 and Phase 2 (including multi-format document ingestion, persistent chat file attachments, connection pooling/caching performance overhaul, jellyfish midnight theme, and full desktop/tablet/mobile responsiveness) are complete, verified, and deployed live on Railway + Vercel + Supabase + Qdrant.
 
 ## ⏭️ Next Up
 
-1. **Choose next build milestone:**
-   - **Option A — Phase 2.5 (Deferred Interfaces):** VS Code extension skeleton (`vscode-extension/`) and CLI tool (`cli/` — `memoryos ask` / `push` / `status`)
-   - **Option B — Phase 3 (Self-Healing Memory):**
-     - Celery worker infrastructure (`worker.py` + Upstash Redis)
-     - Conflict resolver (`memory_conflicts` table + LLM judge)
-     - Staleness TTL scoring sweep (code 7d, decisions 30d, goals 90d)
-     - Memory consolidator (compress episodes >30 days into summaries)
-     - Gap detector (low-confidence retrieval prompts)
-     - Memory health dashboard (coverage score, freshness, conflict count)
+1. **Next Core Build — Phase 3: Self-Healing Memory Engine (Weeks 13–18):**
+   - Celery background worker (`app/worker.py`) powered by Upstash Redis
+   - `memory_conflicts` table + Alembic migration + LLM Conflict Resolver (`app/memory/self_healing/conflict_resolver.py`)
+   - Domain-aware Staleness Detector (`staleness_detector.py`: code 7d, decisions 30d, goals 90d)
+   - Nightly Memory Consolidator (`consolidator.py`: compress episodes older than 30 days into dense summaries)
+   - Proactive Knowledge Gap Detector (`gap_detector.py`: flag low-confidence retrievals in chat)
+   - Self-Healing API endpoints + **Memory Health Dashboard UI** (coverage score, freshness %, conflict review/resolution, consolidation trigger)
+2. **Optional Deferred Phase 2.5 Interfaces (parallelizable alongside or prior to Phase 3):**
+   - VS Code extension (`vscode-extension/`) for editor file capture & memory recall
+   - CLI (`cli/` — `memoryos ask`, `push`, `status`)
+3. **Subsequent Milestones (Phase 4 & Phase 5):**
+   - Phase 4: Org multi-tenancy + PostgreSQL RLS + RBAC + Knowledge Graph (Tier 4) + public REST API & Python/JS/Go SDKs + Helm chart
+   - Phase 5: GitHub/Jira/Notion integrations, JetBrains/Neovim plugins, shared team memory, SaaS billing
 
 ## 🧭 Decisions Log (append-only — don't edit past entries, add new ones)
 
@@ -205,6 +211,7 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-08 | Fixed modal viewport overflow (`max-height: calc(100dvh - 32px)`, `overflow-y: auto`) in `index.css` and refactored `Profile Settings` in `ProjectsPage.tsx` into a compact responsive 2-column layout so all settings fit cleanly within normal screens without clipping |
 | 2026-12-08 | Made entire website responsive across desktop, tablet (`<= 960px`), and smartphone (`<= 640px` / `<= 440px`): adaptive auth split-to-stack layouts, wrapping headers & file rows, `minmax(min(100%, 280px), 1fr)` projects grid, `100dvh` mobile chat shell, and a slide-over Memory Stats/Sessions/Facts drawer on tablet & mobile |
 | 2026-12-08 | Simplified auth hero on `LoginPage.tsx` and `RegisterPage.tsx` to display only the dominant `MemoryOS` title (`56px`/`36px`) above the smaller tagline (`24px`/`16px`), removing the description paragraph and feature list so the login/register pages fit in a single phone screen without scrolling |
+| 2026-12-08 | Synced `README.md`, `memoryos/frontend/README.md`, `Architecture.md`, `Design.md`, `Phases.md`, and `Memory.md` to reflect actual Phase 1–2 implementation, UI/responsive changes, and next-step Phase 3 / Phase 2.5 roadmap |
 
 ## 📝 How to Update This File
 
