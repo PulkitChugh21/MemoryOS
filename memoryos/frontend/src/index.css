@@ -294,17 +294,21 @@ code, pre, .mono { font-family: var(--font-mono); }
   background: rgba(2, 9, 22, 0.84);
   backdrop-filter: blur(8px);
   z-index: 100;
-  padding: 24px;
+  padding: 16px;
+  overflow-y: auto;
   animation: fade-in 0.2s ease-out;
 }
 
 .modal-card {
   width: 100%;
   max-width: 480px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  margin: auto;
   background: linear-gradient(160deg, rgba(12, 26, 62, 0.96) 0%, rgba(6, 15, 36, 0.99) 100%);
   border: 1px solid rgba(108, 182, 255, 0.22);
   border-radius: 20px;
-  padding: 32px;
+  padding: 28px;
   box-shadow: 0 24px 64px rgba(2, 9, 22, 0.8), 0 0 0 1px rgba(214, 184, 224, 0.1);
   animation: slide-up 0.3s ease-out;
 }

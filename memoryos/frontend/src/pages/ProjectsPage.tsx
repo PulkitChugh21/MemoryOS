@@ -376,8 +376,21 @@ export default function ProjectsPage() {
       {/* Profile Settings Modal */}
       {showProfile && (
         <div className="modal-overlay" onClick={() => setShowProfile(false)}>
-          <div className="modal-card" style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
-            <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '22px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '24px' }}>Profile Settings</h2>
+          <div className="modal-card" style={{ maxWidth: '640px', padding: '24px 28px' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
+              <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '21px', fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+                Profile Settings
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowProfile(false)}
+                aria-label="Close profile settings"
+                className="btn-ghost"
+                style={{ padding: '6px 10px', fontSize: '13px', lineHeight: 1 }}
+              >
+                ✕
+              </button>
+            </div>
 
             {profileMsg && (
               <div style={{
@@ -390,56 +403,59 @@ export default function ProjectsPage() {
               </div>
             )}
 
-            {/* Update Profile */}
-            <form onSubmit={handleUpdateProfile} style={{ marginBottom: '24px' }}>
-              <div style={{ marginBottom: '14px' }}>
-                <label style={labelStyle}>Name</label>
-                <input type="text" value={profileName} onChange={(e) => setProfileName(e.target.value)} required style={inputStyle} />
-              </div>
-              <div style={{ marginBottom: '18px' }}>
-                <label style={labelStyle}>Email</label>
-                <input type="email" value={profileEmail} onChange={(e) => setProfileEmail(e.target.value)} required style={inputStyle} />
-              </div>
-              <button type="submit" className="btn-primary" style={{ padding: '10px 20px', fontSize: '14px' }}>Update Profile</button>
-            </form>
-
-            <div className="divider" style={{ margin: '0 0 24px' }} />
-
-            {/* Change Password */}
-            <form onSubmit={handleChangePassword} style={{ marginBottom: '24px' }}>
-              <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '16px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '16px' }}>Change Password</h3>
-              <div style={{ marginBottom: '14px' }}>
-                <label style={labelStyle}>Current Password</label>
-                <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required style={inputStyle} />
-              </div>
-              <div style={{ marginBottom: '18px' }}>
-                <label style={labelStyle}>New Password</label>
-                <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} style={inputStyle} />
-              </div>
-              <button type="submit" className="btn-primary" style={{ padding: '10px 20px', fontSize: '14px' }}>Change Password</button>
-            </form>
-
-            <div className="divider" style={{ margin: '0 0 24px' }} />
-
-            {/* Danger Zone */}
-            <div>
-              <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '16px', fontWeight: 600, color: 'var(--color-conflict)', marginBottom: '8px' }}>Danger Zone</h3>
-              <p style={{ fontSize: '13px', color: 'var(--color-text-muted)', marginBottom: '16px', lineHeight: '20px' }}>
-                Permanently delete your account and all projects. This cannot be undone.
-              </p>
-              {!showDeleteAccount ? (
-                <button onClick={() => setShowDeleteAccount(true)} className="btn-danger" style={{ padding: '10px 20px', fontSize: '14px' }}>Delete Account</button>
-              ) : (
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                  <span style={{ fontSize: '13px', color: 'var(--color-conflict)', fontWeight: 500 }}>Are you sure?</span>
-                  <button onClick={handleDeleteAccount} className="btn-danger" style={{ padding: '8px 16px', fontSize: '13px', fontWeight: 600 }}>Yes, Delete</button>
-                  <button onClick={() => setShowDeleteAccount(false)} className="btn-ghost" style={{ padding: '8px 16px', fontSize: '13px' }}>Cancel</button>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '20px', marginBottom: '20px' }}>
+              {/* Update Profile */}
+              <form onSubmit={handleUpdateProfile} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div>
+                  <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '15px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '12px' }}>Account Details</h3>
+                  <div style={{ marginBottom: '12px' }}>
+                    <label style={labelStyle}>Name</label>
+                    <input type="text" value={profileName} onChange={(e) => setProfileName(e.target.value)} required style={{ ...inputStyle, padding: '10px 14px', fontSize: '14px' }} />
+                  </div>
+                  <div style={{ marginBottom: '14px' }}>
+                    <label style={labelStyle}>Email</label>
+                    <input type="email" value={profileEmail} onChange={(e) => setProfileEmail(e.target.value)} required style={{ ...inputStyle, padding: '10px 14px', fontSize: '14px' }} />
+                  </div>
                 </div>
-              )}
+                <button type="submit" className="btn-primary" style={{ padding: '10px 18px', fontSize: '14px', alignSelf: 'flex-start' }}>Update Profile</button>
+              </form>
+
+              {/* Change Password */}
+              <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div>
+                  <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '15px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '12px' }}>Change Password</h3>
+                  <div style={{ marginBottom: '12px' }}>
+                    <label style={labelStyle}>Current Password</label>
+                    <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required style={{ ...inputStyle, padding: '10px 14px', fontSize: '14px' }} />
+                  </div>
+                  <div style={{ marginBottom: '14px' }}>
+                    <label style={labelStyle}>New Password</label>
+                    <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} style={{ ...inputStyle, padding: '10px 14px', fontSize: '14px' }} />
+                  </div>
+                </div>
+                <button type="submit" className="btn-primary" style={{ padding: '10px 18px', fontSize: '14px', alignSelf: 'flex-start' }}>Change Password</button>
+              </form>
             </div>
 
-            <div style={{ marginTop: '24px' }}>
-              <button onClick={() => setShowProfile(false)} className="btn-ghost" style={{ width: '100%', padding: '12px', fontSize: '14px' }}>Close</button>
+            <div className="divider" style={{ margin: '0 0 16px' }} />
+
+            {/* Danger Zone */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+              <div>
+                <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '15px', fontWeight: 600, color: 'var(--color-conflict)', marginBottom: '2px' }}>Danger Zone</h3>
+                <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: 0, lineHeight: '18px' }}>
+                  Permanently delete your account and all projects.
+                </p>
+              </div>
+              {!showDeleteAccount ? (
+                <button onClick={() => setShowDeleteAccount(true)} className="btn-danger" style={{ padding: '9px 16px', fontSize: '13px', flexShrink: 0 }}>Delete Account</button>
+              ) : (
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '13px', color: 'var(--color-conflict)', fontWeight: 500 }}>Are you sure?</span>
+                  <button onClick={handleDeleteAccount} className="btn-danger" style={{ padding: '8px 14px', fontSize: '13px', fontWeight: 600 }}>Yes, Delete</button>
+                  <button onClick={() => setShowDeleteAccount(false)} className="btn-ghost" style={{ padding: '8px 14px', fontSize: '13px' }}>Cancel</button>
+                </div>
+              )}
             </div>
           </div>
         </div>
