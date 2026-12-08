@@ -216,19 +216,19 @@ export default function FilesPage() {
   const onDragLeave = useCallback(() => setIsDragging(false), []);
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--color-ink)' }}>
+    <div style={{ minHeight: '100vh' }}>
       {/* Header */}
       <header style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '12px 24px', borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
-        backdropFilter: 'blur(12px)', background: 'rgba(4, 11, 28, 0.94)',
+        padding: '12px 24px', borderBottom: '1px solid rgba(108, 182, 255, 0.14)',
+        backdropFilter: 'blur(12px)', background: 'rgba(2, 9, 22, 0.88)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
             style={{ padding: '8px 14px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ fontSize: '16px' }}>←</span> Chat
           </button>
-          <div style={{ width: '1px', height: '24px', background: 'rgba(255, 255, 255, 0.2)' }} />
+          <div style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.2)' }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <span style={{ fontSize: '20px' }}>📁</span>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
@@ -253,12 +253,12 @@ export default function FilesPage() {
           onClick={() => !isUploading && fileInputRef.current?.click()}
           className="upload-zone"
           style={{
-            border: `2px dashed ${isDragging ? 'var(--color-recall)' : 'rgba(255, 255, 255, 0.35)'}`,
+            border: `2px dashed ${isDragging ? 'var(--color-recall)' : 'rgba(108, 182, 255, 0.35)'}`,
             borderRadius: '16px',
             padding: '40px',
             textAlign: 'center',
             cursor: isUploading ? 'wait' : 'pointer',
-            background: isDragging ? 'rgba(255, 255, 255, 0.1)' : 'var(--color-surface)',
+            background: isDragging ? 'rgba(13, 104, 185, 0.14)' : 'var(--color-surface)',
             transition: 'all 0.3s ease',
             marginBottom: '28px',
             animation: isDragging ? 'border-pulse 1.5s ease-in-out infinite' : 'none',
@@ -301,7 +301,7 @@ export default function FilesPage() {
                   onClick={(e) => e.stopPropagation()}
                   style={{
                     marginTop: '14px', padding: '14px 16px', borderRadius: '12px',
-                    background: 'rgba(4, 11, 28, 0.85)', border: '1px solid rgba(255, 255, 255, 0.24)',
+                    background: 'rgba(2, 9, 22, 0.88)', border: '1px solid rgba(108, 182, 255, 0.24)',
                     textAlign: 'left', fontSize: '12px', color: 'var(--color-text-muted)',
                     lineHeight: '20px',
                   }}
@@ -320,7 +320,7 @@ export default function FilesPage() {
         {uploadResult && (
           <div style={{
             padding: '16px 20px', borderRadius: '12px', marginBottom: '20px',
-            background: 'rgba(255, 255, 255, 0.16)', border: '1px solid rgba(255, 255, 255, 0.35)',
+            background: 'rgba(108, 182, 255, 0.14)', border: '1px solid rgba(108, 182, 255, 0.35)',
             animation: 'slide-up 0.3s ease-out',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', marginBottom: '8px' }}>
@@ -345,7 +345,7 @@ export default function FilesPage() {
         {error && (
           <div style={{
             padding: '12px 18px', borderRadius: '12px', marginBottom: '20px',
-            background: 'rgba(254, 202, 202, 0.14)', border: '1px solid rgba(254, 202, 202, 0.4)',
+            background: 'rgba(248, 165, 184, 0.12)', border: '1px solid rgba(248, 165, 184, 0.35)',
             color: 'var(--color-conflict)', fontSize: '13px',
           }}>
             ⚠️ {error}
@@ -379,7 +379,7 @@ export default function FilesPage() {
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   padding: '14px 18px', borderRadius: '12px',
-                  background: 'var(--color-surface)', border: '1px solid rgba(255, 255, 255, 0.16)',
+                  background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.14)',
                   transition: 'border-color 0.2s ease',
                 }}
               >
@@ -411,7 +411,7 @@ export default function FilesPage() {
                     style={{
                       padding: '4px 9px', fontSize: '11px', fontWeight: 600,
                       color: file.version > 1 ? 'var(--color-purple)' : 'var(--color-text-muted)',
-                      borderColor: file.version > 1 ? 'rgba(255, 255, 255, 0.4)' : undefined,
+                      borderColor: file.version > 1 ? 'rgba(214, 184, 224, 0.4)' : undefined,
                     }}
                   >
                     📋 v{file.version}
@@ -468,7 +468,7 @@ export default function FilesPage() {
                     style={{
                       padding: '12px 14px', borderRadius: '10px',
                       background: 'var(--color-surface-raised)',
-                      border: '1px solid rgba(255, 255, 255, 0.22)',
+                      border: '1px solid rgba(108, 182, 255, 0.22)',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>

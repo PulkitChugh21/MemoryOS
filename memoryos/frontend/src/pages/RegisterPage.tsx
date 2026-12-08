@@ -42,7 +42,7 @@ export default function RegisterPage() {
     fontFamily: 'var(--font-body)',
     background: 'var(--color-surface-raised)',
     color: 'var(--color-text-primary)',
-    border: '1px solid rgba(255, 255, 255, 0.25)',
+    border: '1px solid rgba(108, 182, 255, 0.2)',
     outline: 'none',
     boxSizing: 'border-box' as const,
     transition: 'border-color 0.25s, box-shadow 0.25s',
@@ -55,11 +55,11 @@ export default function RegisterPage() {
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '60px', position: 'relative', zIndex: 1 }}>
         <div style={{ maxWidth: '480px' }}>
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: '32px' }}>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, color: '#ffffff', letterSpacing: '-0.02em' }}>MemoryOS</span>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, color: '#f5f7ff', letterSpacing: '-0.02em' }}>MemoryOS</span>
           </div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '44px', lineHeight: '52px', fontWeight: 700, color: 'var(--color-text-primary)', marginBottom: '20px' }}>
             Build with{' '}
-            <span style={{ color: '#ffffff', textDecoration: 'underline', textDecorationColor: 'rgba(255, 255, 255, 0.45)', textUnderlineOffset: '6px' }}>
+            <span style={{ background: 'linear-gradient(135deg, #e0c4eb 0%, #86c1ff 55%, #1878d0 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
               persistent
             </span>{' '}
             memory.
@@ -88,11 +88,11 @@ export default function RegisterPage() {
           style={{
             width: '100%',
             maxWidth: '380px',
-            background: 'var(--color-surface)',
-            border: '1px solid rgba(255, 255, 255, 0.22)',
+            background: 'linear-gradient(160deg, rgba(12, 26, 62, 0.94) 0%, rgba(6, 15, 36, 0.98) 100%)',
+            border: '1px solid rgba(108, 182, 255, 0.2)',
             borderRadius: '20px',
             padding: '40px 32px',
-            boxShadow: '0 16px 64px rgba(2, 6, 16, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.12)',
+            boxShadow: '0 16px 64px rgba(2, 9, 22, 0.8), 0 0 0 1px rgba(214, 184, 224, 0.1)',
           }}
         >
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '4px' }}>
@@ -103,7 +103,7 @@ export default function RegisterPage() {
           </p>
 
           {error && (
-            <div style={{ marginBottom: '20px', padding: '12px 16px', borderRadius: '10px', fontSize: '13px', background: 'rgba(254, 202, 202, 0.14)', border: '1px solid rgba(254, 202, 202, 0.45)', color: 'var(--color-conflict)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ marginBottom: '20px', padding: '12px 16px', borderRadius: '10px', fontSize: '13px', background: 'rgba(248, 165, 184, 0.12)', border: '1px solid rgba(248, 165, 184, 0.35)', color: 'var(--color-conflict)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>{error}</span>
               <button onClick={clearError} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', opacity: 0.6, fontSize: '14px', padding: '0 0 0 8px' }}>✕</button>
             </div>
@@ -113,22 +113,22 @@ export default function RegisterPage() {
             <div style={{ marginBottom: '18px' }}>
               <label htmlFor="register-name" style={labelStyle}>Full Name</label>
               <input id="register-name" type="text" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Pulkit Chugh" style={inputStyle}
-                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(255, 255, 255, 0.2)'; }}
-                onBlur={(e) => { e.target.style.borderColor = 'rgba(255, 255, 255, 0.25)'; e.target.style.boxShadow = 'none'; }}
+                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(108, 182, 255, 0.18)'; }}
+                onBlur={(e) => { e.target.style.borderColor = 'rgba(108, 182, 255, 0.2)'; e.target.style.boxShadow = 'none'; }}
               />
             </div>
             <div style={{ marginBottom: '18px' }}>
               <label htmlFor="register-email" style={labelStyle}>Email</label>
               <input id="register-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" style={inputStyle}
-                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(255, 255, 255, 0.2)'; }}
-                onBlur={(e) => { e.target.style.borderColor = 'rgba(255, 255, 255, 0.25)'; e.target.style.boxShadow = 'none'; }}
+                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(108, 182, 255, 0.18)'; }}
+                onBlur={(e) => { e.target.style.borderColor = 'rgba(108, 182, 255, 0.2)'; e.target.style.boxShadow = 'none'; }}
               />
             </div>
             <div style={{ marginBottom: '28px' }}>
               <label htmlFor="register-password" style={labelStyle}>Password</label>
               <input id="register-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="Min 8 characters" style={inputStyle}
-                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(255, 255, 255, 0.2)'; }}
-                onBlur={(e) => { e.target.style.borderColor = 'rgba(255, 255, 255, 0.25)'; e.target.style.boxShadow = 'none'; }}
+                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(108, 182, 255, 0.18)'; }}
+                onBlur={(e) => { e.target.style.borderColor = 'rgba(108, 182, 255, 0.2)'; e.target.style.boxShadow = 'none'; }}
               />
               <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--color-text-muted)', lineHeight: '16px' }}>
                 Must be 8+ characters with uppercase, lowercase, and a number.
@@ -139,7 +139,7 @@ export default function RegisterPage() {
             </button>
           </form>
 
-          <div style={{ height: '1px', margin: '24px 0', background: 'linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent)' }} />
+          <div style={{ height: '1px', margin: '24px 0', background: 'linear-gradient(90deg, transparent, rgba(214, 184, 224, 0.25), rgba(108, 182, 255, 0.3), transparent)' }} />
 
           <p style={{ textAlign: 'center', fontSize: '14px', color: 'var(--color-text-muted)' }}>
             Already have an account?{' '}

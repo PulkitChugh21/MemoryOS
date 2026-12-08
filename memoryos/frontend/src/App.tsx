@@ -21,7 +21,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (!token) return <Navigate to="/login" replace />;
   if (isLoading && !user) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--color-ink)' }}>
+      <div className="min-h-screen flex items-center justify-center">
         <span style={{ fontSize: '14px', color: 'var(--color-text-muted)' }}>Loading...</span>
       </div>
     );

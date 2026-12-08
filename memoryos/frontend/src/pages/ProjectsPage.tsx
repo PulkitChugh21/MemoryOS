@@ -164,15 +164,15 @@ export default function ProjectsPage() {
   };
 
   const labelStyle: React.CSSProperties = { display: 'block', fontSize: '12px', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-text-muted)', marginBottom: '8px' };
-  const inputStyle: React.CSSProperties = { width: '100%', padding: '13px 16px', borderRadius: '12px', fontSize: '15px', fontFamily: 'var(--font-body)', background: 'var(--color-surface-raised)', color: 'var(--color-text-primary)', border: '1px solid rgba(255, 255, 255, 0.25)', outline: 'none', boxSizing: 'border-box' as const };
+  const inputStyle: React.CSSProperties = { width: '100%', padding: '13px 16px', borderRadius: '12px', fontSize: '15px', fontFamily: 'var(--font-body)', background: 'var(--color-surface-raised)', color: 'var(--color-text-primary)', border: '1px solid rgba(108, 182, 255, 0.2)', outline: 'none', boxSizing: 'border-box' as const };
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--color-ink)', position: 'relative' }}>
+    <div style={{ minHeight: '100vh', position: 'relative' }}>
 
       {/* Header */}
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 28px', borderBottom: '1px solid rgba(255, 255, 255, 0.16)', position: 'relative', zIndex: 10, backdropFilter: 'blur(12px)', background: 'rgba(4, 11, 28, 0.94)' }}>
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 28px', borderBottom: '1px solid rgba(108, 182, 255, 0.14)', position: 'relative', zIndex: 10, backdropFilter: 'blur(12px)', background: 'rgba(2, 9, 22, 0.88)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 700, color: '#ffffff', letterSpacing: '-0.02em' }}>MemoryOS</span>
+          <span style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 700, color: '#f5f7ff', letterSpacing: '-0.02em' }}>MemoryOS</span>
           <span className="badge badge--recall" style={{ marginLeft: '8px' }}>Phase 2</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }} ref={menuRef}>
@@ -181,10 +181,10 @@ export default function ProjectsPage() {
             style={{
               display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 14px',
               background: showUserMenu ? 'var(--color-surface-raised)' : 'transparent',
-              border: '1px solid rgba(255, 255, 255, 0.25)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s',
+              border: '1px solid rgba(108, 182, 255, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s',
             }}
           >
-            <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '14px', color: 'var(--color-ink)' }}>
+            <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'linear-gradient(135deg, #53457d 0%, #2e3e91 52%, #0d68b9 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '14px', color: '#ffffff' }}>
               {user?.name?.charAt(0).toUpperCase() || '?'}
             </div>
             <span style={{ fontSize: '14px', color: 'var(--color-text-primary)', fontWeight: 500 }}>{user?.name}</span>
@@ -192,15 +192,15 @@ export default function ProjectsPage() {
           </button>
 
           {showUserMenu && (
-            <div style={{ position: 'absolute', top: '100%', right: 0, marginTop: '8px', width: '220px', background: 'var(--color-surface)', border: '1px solid rgba(255, 255, 255, 0.22)', borderRadius: '14px', padding: '6px', boxShadow: '0 16px 48px rgba(2, 6, 16, 0.75)', zIndex: 50, animation: 'slide-up 0.2s ease-out' }}>
+            <div style={{ position: 'absolute', top: '100%', right: 0, marginTop: '8px', width: '220px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.22)', borderRadius: '14px', padding: '6px', boxShadow: '0 16px 48px rgba(2, 9, 22, 0.8)', zIndex: 50, animation: 'slide-up 0.2s ease-out' }}>
               <button onClick={() => { setShowProfile(true); setShowUserMenu(false); }} style={{ width: '100%', textAlign: 'left', padding: '10px 14px', background: 'transparent', border: 'none', color: 'var(--color-text-primary)', fontSize: '14px', cursor: 'pointer', borderRadius: '10px', transition: 'background 0.15s' }}
                 onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-surface-raised)'}
                 onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
                 👤 Profile Settings
               </button>
-              <div style={{ height: '1px', margin: '4px 10px', background: 'rgba(255, 255, 255, 0.14)' }} />
+              <div style={{ height: '1px', margin: '4px 10px', background: 'rgba(108, 182, 255, 0.14)' }} />
               <button onClick={() => { logout(); setShowUserMenu(false); }} style={{ width: '100%', textAlign: 'left', padding: '10px 14px', background: 'transparent', border: 'none', color: 'var(--color-conflict)', fontSize: '14px', cursor: 'pointer', borderRadius: '10px', transition: 'background 0.15s' }}
-                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(254, 202, 202, 0.14)'}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(248, 165, 184, 0.12)'}
                 onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
                 🚪 Sign Out
               </button>
@@ -230,7 +230,7 @@ export default function ProjectsPage() {
             <p style={{ marginTop: '16px', color: 'var(--color-text-muted)', fontSize: '14px' }}>Loading projects...</p>
           </div>
         ) : projects.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '80px 24px', background: 'var(--color-surface)', border: '1px solid rgba(255, 255, 255, 0.18)', borderRadius: '20px' }}>
+          <div style={{ textAlign: 'center', padding: '80px 24px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.16)', borderRadius: '20px' }}>
             <div style={{ fontSize: '48px', marginBottom: '16px' }}>🧠</div>
             <p style={{ fontFamily: 'var(--font-display)', fontSize: '22px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 8px' }}>No projects yet</p>
             <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', margin: '0 0 28px' }}>Create your first project to start building persistent AI memory.</p>
@@ -263,7 +263,7 @@ export default function ProjectsPage() {
                       title="Delete"
                       onClick={() => setShowDeleteConfirm(project.id)}
                       style={{ padding: '6px 8px', background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '14px', borderRadius: '8px', transition: 'background 0.15s', color: 'var(--color-text-muted)' }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(254, 202, 202, 0.14)'}
+                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(248, 165, 184, 0.12)'}
                       onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                     >🗑️</button>
                   </div>
@@ -283,7 +283,7 @@ export default function ProjectsPage() {
                   </div>
                 )}
 
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.12)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '14px', borderTop: '1px solid rgba(108, 182, 255, 0.12)' }}>
                   <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--color-text-muted)' }}>{projectTypeLabel[project.project_type] || project.project_type}</span>
                   <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>{new Date(project.updated_at).toLocaleDateString()}</span>
                 </div>
@@ -299,7 +299,7 @@ export default function ProjectsPage() {
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '22px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '24px' }}>New Project</h2>
             {modalError && (
-              <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', fontSize: '13px', background: 'rgba(254, 202, 202, 0.14)', border: '1px solid rgba(254, 202, 202, 0.45)', color: 'var(--color-conflict)' }}>
+              <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', fontSize: '13px', background: 'rgba(248, 165, 184, 0.12)', border: '1px solid rgba(248, 165, 184, 0.35)', color: 'var(--color-conflict)' }}>
                 {modalError}
               </div>
             )}
@@ -335,7 +335,7 @@ export default function ProjectsPage() {
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '22px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '24px' }}>Edit Project</h2>
             {modalError && (
-              <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', fontSize: '13px', background: 'rgba(254, 202, 202, 0.14)', border: '1px solid rgba(254, 202, 202, 0.45)', color: 'var(--color-conflict)' }}>
+              <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', fontSize: '13px', background: 'rgba(248, 165, 184, 0.12)', border: '1px solid rgba(248, 165, 184, 0.35)', color: 'var(--color-conflict)' }}>
                 {modalError}
               </div>
             )}
@@ -382,9 +382,9 @@ export default function ProjectsPage() {
             {profileMsg && (
               <div style={{
                 marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', fontSize: '13px',
-                background: (profileMsg === 'Profile updated!' || profileMsg === 'Password changed!') ? 'rgba(255, 255, 255, 0.14)' : 'rgba(254, 202, 202, 0.14)',
+                background: (profileMsg === 'Profile updated!' || profileMsg === 'Password changed!') ? 'rgba(108, 182, 255, 0.14)' : 'rgba(248, 165, 184, 0.12)',
                 color: (profileMsg === 'Profile updated!' || profileMsg === 'Password changed!') ? 'var(--color-healthy)' : 'var(--color-conflict)',
-                border: '1px solid rgba(255, 255, 255, 0.22)',
+                border: '1px solid rgba(108, 182, 255, 0.22)',
               }}>
                 {profileMsg}
               </div>

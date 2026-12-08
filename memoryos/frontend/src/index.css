@@ -7,19 +7,19 @@
    ============================================================ */
 
 @theme {
-  --color-ink: #040b1c;
+  --color-ink: #020916;
   --color-surface: #07122b;
-  --color-surface-raised: #0b1a3d;
-  --color-surface-glass: rgba(7, 18, 43, 0.94);
-  --color-text-primary: #ffffff;
-  --color-text-muted: #dbe6ff;
-  --color-recall: #ffffff;
-  --color-recall-bright: #edf2ff;
-  --color-stale: #fde68a;
-  --color-conflict: #fecaca;
-  --color-healthy: #ffffff;
-  --color-purple: #e2ecff;
-  --color-blue: #ffffff;
+  --color-surface-raised: #0e1e48;
+  --color-surface-glass: rgba(7, 18, 43, 0.9);
+  --color-text-primary: #f5f7ff;
+  --color-text-muted: #b8c4e0;
+  --color-recall: #6cb6ff;
+  --color-recall-bright: #a6d4ff;
+  --color-stale: #ebd0a7;
+  --color-conflict: #f8a5b8;
+  --color-healthy: #67d5f7;
+  --color-purple: #d6b8e0;
+  --color-blue: #4ea5f5;
   --font-display: 'Space Grotesk', sans-serif;
   --font-body: 'Inter', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
@@ -37,6 +37,7 @@ html {
 
 body {
   font-family: var(--font-body);
+  background: radial-gradient(ellipse at 50% 0%, #091538 0%, #020916 68%) fixed;
   background-color: var(--color-ink);
   color: var(--color-text-primary);
   color-scheme: dark;
@@ -60,10 +61,10 @@ code, pre, .mono { font-family: var(--font-mono); }
    BUTTONS
    ============================================ */
 .btn-primary {
-  background: linear-gradient(135deg, var(--color-recall), var(--color-recall-bright));
-  color: var(--color-ink);
+  background: linear-gradient(135deg, #53457d 0%, #2e3e91 50%, #0d68b9 100%);
+  color: #ffffff;
   font-weight: 600;
-  border: none;
+  border: 1px solid rgba(214, 184, 224, 0.28);
   border-radius: 12px;
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -76,13 +77,14 @@ code, pre, .mono { font-family: var(--font-mono); }
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+  background: linear-gradient(135deg, rgba(224, 196, 235, 0.22), rgba(108, 182, 255, 0.14), transparent);
   opacity: 0;
   transition: opacity 0.25s;
 }
 
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 0 30px rgba(255, 255, 255, 0.32), 0 4px 16px rgba(2, 6, 16, 0.55);
+  box-shadow: 0 0 26px rgba(13, 104, 185, 0.45), 0 4px 18px rgba(83, 69, 125, 0.35);
+  border-color: rgba(214, 184, 224, 0.48);
   transform: translateY(-2px);
 }
 
@@ -93,7 +95,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 .btn-ghost {
   background: transparent;
   color: var(--color-text-muted);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(108, 182, 255, 0.24);
   border-radius: 10px;
   cursor: pointer;
   transition: all 0.25s;
@@ -102,14 +104,14 @@ code, pre, .mono { font-family: var(--font-mono); }
 
 .btn-ghost:hover {
   color: var(--color-text-primary);
-  border-color: rgba(255, 255, 255, 0.45);
-  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(214, 184, 224, 0.42);
+  background: linear-gradient(135deg, rgba(83, 69, 125, 0.2), rgba(13, 104, 185, 0.2));
 }
 
 .btn-danger {
   background: transparent;
   color: var(--color-conflict);
-  border: 1px solid rgba(254, 202, 202, 0.35);
+  border: 1px solid rgba(248, 165, 184, 0.3);
   border-radius: 10px;
   cursor: pointer;
   transition: all 0.25s;
@@ -117,8 +119,8 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .btn-danger:hover {
-  background: rgba(254, 202, 202, 0.14);
-  border-color: rgba(254, 202, 202, 0.6);
+  background: rgba(248, 165, 184, 0.12);
+  border-color: rgba(248, 165, 184, 0.55);
 }
 
 /* ============================================
@@ -127,7 +129,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 .input-field {
   background: var(--color-surface-raised);
   color: var(--color-text-primary);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(108, 182, 255, 0.2);
   border-radius: 12px;
   font-family: var(--font-body);
   transition: all 0.25s;
@@ -135,7 +137,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 
 .input-field:focus {
   border-color: var(--color-recall);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22), 0 0 20px rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 3px rgba(108, 182, 255, 0.18), 0 0 18px rgba(83, 69, 125, 0.2);
   outline: none;
 }
 
@@ -145,8 +147,8 @@ code, pre, .mono { font-family: var(--font-mono); }
    CARDS — Glassmorphism
    ============================================ */
 .card {
-  background: var(--color-surface);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(160deg, rgba(12, 26, 62, 0.94) 0%, rgba(6, 15, 36, 0.98) 100%);
+  border: 1px solid rgba(108, 182, 255, 0.16);
   border-radius: 16px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
@@ -160,14 +162,14 @@ code, pre, .mono { font-family: var(--font-mono); }
   left: 0;
   right: 0;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
+  background: linear-gradient(90deg, transparent, rgba(214, 184, 224, 0.42), rgba(108, 182, 255, 0.5), transparent);
   opacity: 0;
   transition: opacity 0.3s;
 }
 
 .card:hover {
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 8px 32px rgba(2, 6, 16, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.16);
+  border-color: rgba(108, 182, 255, 0.36);
+  box-shadow: 0 10px 32px rgba(2, 9, 22, 0.7), 0 0 0 1px rgba(108, 182, 255, 0.18);
   transform: translateY(-2px);
 }
 
@@ -219,15 +221,15 @@ code, pre, .mono { font-family: var(--font-mono); }
 .markdown-content code {
   font-family: var(--font-mono);
   font-size: 13px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(108, 182, 255, 0.12);
   color: var(--color-recall-bright);
   padding: 2px 6px;
   border-radius: 4px;
 }
 
 .markdown-content pre {
-  background: var(--color-ink);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #030a18;
+  border: 1px solid rgba(108, 182, 255, 0.18);
   border-radius: 8px;
   padding: 12px 16px;
   overflow-x: auto;
@@ -289,7 +291,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(2, 6, 16, 0.82);
+  background: rgba(2, 9, 22, 0.84);
   backdrop-filter: blur(8px);
   z-index: 100;
   padding: 24px;
@@ -299,11 +301,11 @@ code, pre, .mono { font-family: var(--font-mono); }
 .modal-card {
   width: 100%;
   max-width: 480px;
-  background: var(--color-surface);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(160deg, rgba(12, 26, 62, 0.96) 0%, rgba(6, 15, 36, 0.99) 100%);
+  border: 1px solid rgba(108, 182, 255, 0.22);
   border-radius: 20px;
   padding: 32px;
-  box-shadow: 0 24px 64px rgba(2, 6, 16, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 64px rgba(2, 9, 22, 0.8), 0 0 0 1px rgba(214, 184, 224, 0.1);
   animation: slide-up 0.3s ease-out;
 }
 
@@ -323,15 +325,15 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .badge--recall {
-  background: rgba(255, 255, 255, 0.2);
-  color: var(--color-recall);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(13, 104, 185, 0.2);
+  color: #9ed0ff;
+  border: 1px solid rgba(108, 182, 255, 0.32);
 }
 
 .badge--purple {
-  background: rgba(255, 255, 255, 0.14);
-  color: var(--color-purple);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(83, 69, 125, 0.26);
+  color: #dfc4ea;
+  border: 1px solid rgba(214, 184, 224, 0.32);
 }
 
 /* ============================================
@@ -393,30 +395,30 @@ code, pre, .mono { font-family: var(--font-mono); }
    STAT CARDS & DIVIDERS
    ============================================ */
 .stat-card {
-  background: rgba(7, 18, 43, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(145deg, rgba(14, 30, 72, 0.72), rgba(7, 18, 43, 0.9));
+  border: 1px solid rgba(108, 182, 255, 0.16);
   border-radius: 12px;
   padding: 14px 18px;
   transition: all 0.25s;
 }
 
 .stat-card:hover {
-  border-color: rgba(255, 255, 255, 0.22);
-  background: rgba(11, 26, 61, 0.95);
+  border-color: rgba(214, 184, 224, 0.3);
+  background: linear-gradient(145deg, rgba(24, 72, 154, 0.35), rgba(14, 30, 72, 0.92));
 }
 
 .divider {
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  background: linear-gradient(90deg, transparent, rgba(214, 184, 224, 0.25), rgba(108, 182, 255, 0.3), transparent);
 }
 
 /* ============================================
    TECH TAGS
    ============================================ */
 .tech-tag {
-  background: rgba(255, 255, 255, 0.14);
-  color: var(--color-recall);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(24, 72, 154, 0.22);
+  color: #a6d4ff;
+  border: 1px solid rgba(108, 182, 255, 0.25);
   border-radius: 8px;
   padding: 3px 12px;
   font-size: 12px;
@@ -426,8 +428,8 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .tech-tag:hover {
-  background: rgba(255, 255, 255, 0.22);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: linear-gradient(135deg, rgba(83, 69, 125, 0.28), rgba(13, 104, 185, 0.28));
+  border-color: rgba(214, 184, 224, 0.42);
 }
 
 /* ============================================
@@ -441,17 +443,17 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .chat-bubble--user {
-  background: linear-gradient(135deg, #0c1d44, #081533);
+  background: linear-gradient(135deg, #3c3473 0%, #1d4294 52%, #0d68b9 100%);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  border: 1px solid rgba(214, 184, 224, 0.26);
   border-bottom-right-radius: 4px;
   margin-left: auto;
 }
 
 .chat-bubble--assistant {
-  background: var(--color-surface);
+  background: linear-gradient(160deg, rgba(12, 26, 62, 0.94) 0%, rgba(6, 15, 36, 0.98) 100%);
   color: var(--color-text-primary);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(108, 182, 255, 0.16);
   border-bottom-left-radius: 4px;
 }
 
@@ -460,11 +462,11 @@ code, pre, .mono { font-family: var(--font-mono); }
    ============================================ */
 .upload-zone:hover {
   border-color: var(--color-recall) !important;
-  background: rgba(255, 255, 255, 0.06) !important;
+  background: linear-gradient(135deg, rgba(83, 69, 125, 0.12), rgba(13, 104, 185, 0.12)) !important;
 }
 
 @keyframes border-pulse {
-  0%, 100% { border-color: rgba(255, 255, 255, 0.28); }
+  0%, 100% { border-color: rgba(214, 184, 224, 0.35); }
   50% { border-color: var(--color-recall); }
 }
 
@@ -501,7 +503,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   border-radius: 20px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(108, 182, 255, 0.22);
   background: var(--color-surface);
   color: var(--color-text-muted);
   cursor: pointer;
@@ -510,14 +512,14 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .filter-chip:hover {
-  border-color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(214, 184, 224, 0.45);
   color: var(--color-text-primary);
 }
 
 .filter-chip--active {
   border-color: var(--color-recall);
-  background: rgba(255, 255, 255, 0.2);
-  color: var(--color-recall);
+  background: linear-gradient(135deg, rgba(83, 69, 125, 0.32), rgba(13, 104, 185, 0.32));
+  color: #ffffff;
 }
 
 /* ============================================
@@ -526,13 +528,13 @@ code, pre, .mono { font-family: var(--font-mono); }
 .fact-card {
   padding: 8px 12px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(14, 30, 72, 0.38);
+  border: 1px solid rgba(108, 182, 255, 0.14);
   transition: border-color 0.2s ease;
 }
 
 .fact-card:hover {
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: rgba(214, 184, 224, 0.34);
 }
 
 .fact-type-badge {
@@ -552,7 +554,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   border-radius: 6px;
   font-size: 11px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(83, 69, 125, 0.26);
   color: var(--color-purple);
 }
 

@@ -105,19 +105,19 @@ export default function TimelinePage() {
   }, [projectError, navigate]);
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--color-ink)' }}>
+    <div style={{ minHeight: '100vh' }}>
       {/* Header */}
       <header style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '12px 24px', borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
-        backdropFilter: 'blur(12px)', background: 'rgba(4, 11, 28, 0.94)',
+        padding: '12px 24px', borderBottom: '1px solid rgba(108, 182, 255, 0.14)',
+        backdropFilter: 'blur(12px)', background: 'rgba(2, 9, 22, 0.88)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
             style={{ padding: '8px 14px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ fontSize: '16px' }}>←</span> Chat
           </button>
-          <div style={{ width: '1px', height: '24px', background: 'rgba(255, 255, 255, 0.2)' }} />
+          <div style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.2)' }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <span style={{ fontSize: '20px' }}>📅</span>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
@@ -143,8 +143,8 @@ export default function TimelinePage() {
               style={{
                 padding: '7px 16px', borderRadius: '20px', fontSize: '13px', fontWeight: 500,
                 border: '1px solid',
-                borderColor: filter === opt.key ? 'var(--color-recall)' : 'rgba(255, 255, 255, 0.2)',
-                background: filter === opt.key ? 'rgba(255, 255, 255, 0.2)' : 'var(--color-surface)',
+                borderColor: filter === opt.key ? 'var(--color-recall)' : 'rgba(108, 182, 255, 0.2)',
+                background: filter === opt.key ? 'rgba(108, 182, 255, 0.2)' : 'var(--color-surface)',
                 color: filter === opt.key ? 'var(--color-recall)' : 'var(--color-text-muted)',
                 cursor: 'pointer', transition: 'all 0.2s ease',
                 fontFamily: 'var(--font-body)',
@@ -171,7 +171,7 @@ export default function TimelinePage() {
             {/* Vertical timeline line */}
             <div style={{
               position: 'absolute', left: '15px', top: '8px', bottom: '8px', width: '2px',
-              background: 'linear-gradient(to bottom, var(--color-recall), rgba(255, 255, 255, 0.12))',
+              background: 'linear-gradient(to bottom, #d6b8e0, #6cb6ff, rgba(13, 104, 185, 0.14))',
               borderRadius: '1px',
             }} />
 
@@ -207,7 +207,7 @@ export default function TimelinePage() {
                     onClick={() => setExpandedId(isExpanded ? null : event.event_id)}
                     style={{
                       background: 'var(--color-surface)',
-                      border: `1px solid ${isExpanded ? config.color : 'rgba(255, 255, 255, 0.16)'}`,
+                      border: `1px solid ${isExpanded ? config.color : 'rgba(108, 182, 255, 0.14)'}`,
                       borderRadius: '12px',
                       padding: '14px 18px',
                       cursor: 'pointer',
@@ -228,7 +228,7 @@ export default function TimelinePage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                         <span style={{
                           padding: '2px 8px', borderRadius: '6px', fontSize: '10px', fontWeight: 600,
-                          background: `${config.color}15`, color: config.color,
+                          background: 'rgba(108, 182, 255, 0.12)', color: config.color,
                           textTransform: 'uppercase', letterSpacing: '0.04em',
                         }}>
                           {config.label}
@@ -254,7 +254,7 @@ export default function TimelinePage() {
                     {isExpanded && event.metadata && Object.keys(event.metadata).length > 0 && (
                       <div style={{
                         marginTop: '10px', paddingTop: '10px',
-                        borderTop: '1px solid rgba(255, 255, 255, 0.16)',
+                        borderTop: '1px solid rgba(108, 182, 255, 0.14)',
                         display: 'flex', gap: '12px', flexWrap: 'wrap',
                       }}>
                         {Object.entries(event.metadata).map(([k, v]) => (
