@@ -22,7 +22,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (isLoading && !user) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--color-ink)' }}>
-        <div className="pulse pulse--recall" style={{ width: 16, height: 16 }}></div>
+        <span style={{ fontSize: '14px', color: 'var(--color-text-muted)' }}>Loading...</span>
       </div>
     );
   }

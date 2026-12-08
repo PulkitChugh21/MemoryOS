@@ -323,8 +323,7 @@ export default function FilesPage() {
             background: 'rgba(255, 255, 255, 0.16)', border: '1px solid rgba(255, 255, 255, 0.35)',
             animation: 'slide-up 0.3s ease-out',
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <div className="pulse pulse--healthy" />
+            <div style={{ display: 'flex', alignItems: 'center', marginBottom: '8px' }}>
               <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-healthy)' }}>
                 {uploadResult.is_new_version ? 'File Updated' : 'File Uploaded'} — {uploadResult.file.filename}
               </span>

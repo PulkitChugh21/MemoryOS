@@ -246,8 +246,7 @@ export default function ProjectsPage() {
                 onClick={() => handleOpenProject(project)}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                    <div className="pulse pulse--healthy" />
+                  <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
                     <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {project.name}
                     </span>

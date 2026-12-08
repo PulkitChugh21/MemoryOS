@@ -99,16 +99,9 @@ function ThinkingIndicator() {
           padding: '14px 20px',
           display: 'flex',
           alignItems: 'center',
-          gap: '10px',
           minWidth: '220px',
         }}
       >
-        <div style={{
-          width: '8px', height: '8px', borderRadius: '50%',
-          background: 'var(--color-recall)',
-          animation: 'pulse-glow 1.5s ease-in-out infinite',
-          flexShrink: 0,
-        }} />
         <span
           key={phraseIndex}
           style={{
@@ -397,8 +390,7 @@ export default function ChatPage() {
             <span style={{ fontSize: '16px' }}>←</span> Projects
           </button>
           <div style={{ width: '1px', height: '24px', background: 'rgba(255, 255, 255, 0.18)', flexShrink: 0 }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-            <div className="pulse pulse--recall" style={{ flexShrink: 0 }} />
+          <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {project?.name || 'Loading...'}
             </span>
@@ -567,8 +559,7 @@ export default function ChatPage() {
 
                       {/* Memory sources */}
                       {msg.role === 'assistant' && msg.sourcesUsed !== undefined && msg.sourcesUsed > 0 && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(255, 255, 255, 0.18)' }}>
-                          <div className="pulse pulse--recall" style={{ width: '6px', height: '6px' }} />
+                        <div style={{ display: 'flex', alignItems: 'center', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(255, 255, 255, 0.18)' }}>
                           <span style={{ fontSize: '12px', color: 'var(--color-text-muted)', fontWeight: 500 }}>
                             {msg.sourcesUsed} memory source{msg.sourcesUsed > 1 ? 's' : ''} recalled
                           </span>
@@ -752,8 +743,7 @@ export default function ChatPage() {
 
               <div className="divider" style={{ margin: '18px 0' }} />
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div className="pulse pulse--healthy" />
+              <div style={{ display: 'flex', alignItems: 'center' }}>
                 <span style={{ fontSize: '13px', color: 'var(--color-healthy)', fontWeight: 500 }}>Memory Active</span>
               </div>
             </div>
@@ -836,7 +826,7 @@ export default function ChatPage() {
                         {fact.fact_type.replace('_', ' ')}
                       </span>
                       {fact.is_stale && (
-                        <div className="pulse pulse--stale" style={{ width: '5px', height: '5px', marginLeft: '4px' }} />
+                        <span style={{ fontSize: '10px', color: 'var(--color-stale)', fontWeight: 600, marginLeft: '4px' }}>(Stale)</span>
                       )}
                     </div>
                     <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text-primary)', lineHeight: '16px' }}>

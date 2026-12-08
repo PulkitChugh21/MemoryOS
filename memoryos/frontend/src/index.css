@@ -57,31 +57,6 @@ code, pre, .mono { font-family: var(--font-mono); }
 .text-code        { font-size: 13px; line-height: 20px; font-weight: 400; font-family: var(--font-mono); }
 
 /* ============================================
-   THE PULSE — Signature Animated Element
-   ============================================ */
-.pulse {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-  flex-shrink: 0;
-}
-
-.pulse--recall {
-  background-color: var(--color-recall);
-  animation: pulse-glow 2s ease-in-out infinite;
-}
-
-.pulse--stale { background-color: var(--color-stale); }
-.pulse--conflict { background-color: var(--color-conflict); }
-.pulse--healthy { background-color: var(--color-healthy); }
-
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.5); }
-  50% { box-shadow: 0 0 0 8px rgba(255, 255, 255, 0); }
-}
-
-/* ============================================
    BUTTONS
    ============================================ */
 .btn-primary {
