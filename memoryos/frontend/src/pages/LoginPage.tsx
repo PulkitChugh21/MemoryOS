@@ -41,7 +41,7 @@ export default function LoginPage() {
     fontFamily: 'var(--font-body)',
     background: 'var(--color-surface-raised)',
     color: 'var(--color-text-primary)',
-    border: '1px solid rgba(139, 150, 172, 0.12)',
+    border: '1px solid rgba(255, 255, 255, 0.25)',
     outline: 'none',
     boxSizing: 'border-box' as const,
     transition: 'border-color 0.25s, box-shadow 0.25s',
@@ -66,9 +66,8 @@ export default function LoginPage() {
         }}
       >
         <div style={{ maxWidth: '480px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '32px' }}>
-            <div className="pulse pulse--recall" style={{ width: '16px', height: '16px' }} />
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, color: 'var(--color-recall)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: '32px' }}>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, color: '#ffffff', letterSpacing: '-0.02em' }}>
               MemoryOS
             </span>
           </div>
@@ -83,7 +82,7 @@ export default function LoginPage() {
             }}
           >
             AI that{' '}
-            <span style={{ background: 'linear-gradient(135deg, var(--color-recall), var(--color-recall-bright))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+            <span style={{ color: '#ffffff', textDecoration: 'underline', textDecorationColor: 'rgba(255, 255, 255, 0.45)', textUnderlineOffset: '6px' }}>
               remembers
             </span>{' '}
             everything.
@@ -124,10 +123,10 @@ export default function LoginPage() {
             width: '100%',
             maxWidth: '380px',
             background: 'var(--color-surface)',
-            border: '1px solid rgba(79, 209, 197, 0.1)',
+            border: '1px solid rgba(255, 255, 255, 0.22)',
             borderRadius: '20px',
             padding: '40px 32px',
-            boxShadow: '0 16px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(79, 209, 197, 0.05)',
+            boxShadow: '0 16px 64px rgba(4, 14, 34, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.12)',
           }}
         >
           <h2
@@ -152,8 +151,8 @@ export default function LoginPage() {
                 padding: '12px 16px',
                 borderRadius: '10px',
                 fontSize: '13px',
-                background: 'rgba(232, 97, 123, 0.08)',
-                border: '1px solid rgba(232, 97, 123, 0.25)',
+                background: 'rgba(254, 202, 202, 0.14)',
+                border: '1px solid rgba(254, 202, 202, 0.45)',
                 color: 'var(--color-conflict)',
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -176,8 +175,8 @@ export default function LoginPage() {
                 required
                 placeholder="you@example.com"
                 style={inputStyle}
-                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(79, 209, 197, 0.1)'; }}
-                onBlur={(e) => { e.target.style.borderColor = 'rgba(139, 150, 172, 0.12)'; e.target.style.boxShadow = 'none'; }}
+                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(255, 255, 255, 0.2)'; }}
+                onBlur={(e) => { e.target.style.borderColor = 'rgba(255, 255, 255, 0.25)'; e.target.style.boxShadow = 'none'; }}
               />
             </div>
 
@@ -191,8 +190,8 @@ export default function LoginPage() {
                 required
                 placeholder="••••••••"
                 style={inputStyle}
-                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(79, 209, 197, 0.1)'; }}
-                onBlur={(e) => { e.target.style.borderColor = 'rgba(139, 150, 172, 0.12)'; e.target.style.boxShadow = 'none'; }}
+                onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(255, 255, 255, 0.2)'; }}
+                onBlur={(e) => { e.target.style.borderColor = 'rgba(255, 255, 255, 0.25)'; e.target.style.boxShadow = 'none'; }}
               />
             </div>
 
@@ -207,7 +206,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div style={{ height: '1px', margin: '24px 0', background: 'linear-gradient(90deg, transparent, rgba(79, 209, 197, 0.15), transparent)' }} />
+          <div style={{ height: '1px', margin: '24px 0', background: 'linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent)' }} />
 
           <p style={{ textAlign: 'center', fontSize: '14px', color: 'var(--color-text-muted)' }}>
             Don't have an account?{' '}

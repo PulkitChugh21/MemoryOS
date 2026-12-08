@@ -86,14 +86,14 @@ function ThinkingIndicator() {
   return (
     <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '18px', animation: 'slide-up 0.3s ease-out' }}>
       {/* Avatar */}
-      <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'var(--color-surface)', border: '1px solid rgba(79, 209, 197, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', flexShrink: 0, marginRight: '10px', marginTop: '2px' }}>
+      <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'var(--color-surface)', border: '1px solid rgba(255, 255, 255, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', flexShrink: 0, marginRight: '10px', marginTop: '2px' }}>
         🧠
       </div>
       {/* Bubble */}
       <div
         style={{
           background: 'var(--color-surface)',
-          border: '1px solid rgba(79, 209, 197, 0.08)',
+          border: '1px solid rgba(255, 255, 255, 0.18)',
           borderRadius: '18px',
           borderBottomLeftRadius: '4px',
           padding: '14px 20px',
@@ -384,8 +384,8 @@ export default function ChatPage() {
       <header
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '12px 24px', borderBottom: '1px solid rgba(79, 209, 197, 0.06)',
-          flexShrink: 0, backdropFilter: 'blur(12px)', background: 'rgba(10, 15, 28, 0.85)',
+          padding: '12px 24px', borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
+          flexShrink: 0, backdropFilter: 'blur(12px)', background: 'rgba(10, 30, 66, 0.9)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
@@ -396,7 +396,7 @@ export default function ChatPage() {
           >
             <span style={{ fontSize: '16px' }}>←</span> Projects
           </button>
-          <div style={{ width: '1px', height: '24px', background: 'rgba(79, 209, 197, 0.08)', flexShrink: 0 }} />
+          <div style={{ width: '1px', height: '24px', background: 'rgba(255, 255, 255, 0.18)', flexShrink: 0 }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <div className="pulse pulse--recall" style={{ flexShrink: 0 }} />
             <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -410,8 +410,8 @@ export default function ChatPage() {
             style={{ padding: '6px 12px', fontSize: '12px' }}>📁 Files</button>
           <button onClick={() => navigate(`/timeline/${projectId}`)} className="btn-ghost"
             style={{ padding: '6px 12px', fontSize: '12px' }}>📅 Timeline</button>
-          <div style={{ width: '1px', height: '24px', background: 'rgba(79, 209, 197, 0.08)' }} />
-          <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: 'linear-gradient(135deg, var(--color-recall), var(--color-purple))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '12px', color: 'var(--color-ink)' }}>
+          <div style={{ width: '1px', height: '24px', background: 'rgba(255, 255, 255, 0.18)' }} />
+          <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '12px', color: 'var(--color-ink)' }}>
             {user?.name?.charAt(0).toUpperCase() || '?'}
           </div>
           <span style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>{user?.name}</span>
@@ -470,7 +470,7 @@ export default function ChatPage() {
                   >
                     {/* Assistant avatar */}
                     {msg.role === 'assistant' && (
-                      <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'var(--color-surface)', border: '1px solid rgba(79, 209, 197, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', flexShrink: 0, marginRight: '10px', marginTop: '2px' }}>
+                      <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'var(--color-surface)', border: '1px solid rgba(255, 255, 255, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', flexShrink: 0, marginRight: '10px', marginTop: '2px' }}>
                         🧠
                       </div>
                     )}
@@ -482,14 +482,15 @@ export default function ChatPage() {
                         borderRadius: '18px',
                         ...(msg.role === 'user'
                           ? {
-                              background: 'linear-gradient(135deg, var(--color-recall), #38b2ac)',
-                              color: 'var(--color-ink)',
+                              background: 'linear-gradient(135deg, #1d468c, #14336b)',
+                              color: '#ffffff',
+                              border: '1px solid rgba(255, 255, 255, 0.32)',
                               borderBottomRightRadius: '4px',
                             }
                           : {
                               background: 'var(--color-surface)',
                               color: 'var(--color-text-primary)',
-                              border: '1px solid rgba(79, 209, 197, 0.06)',
+                              border: '1px solid rgba(255, 255, 255, 0.16)',
                               borderBottomLeftRadius: '4px',
                             }),
                       }}
@@ -504,8 +505,8 @@ export default function ChatPage() {
                                   style={{
                                     display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
                                     padding: '8px 10px', borderRadius: '10px',
-                                    background: 'rgba(10, 15, 28, 0.22)',
-                                    border: '1px solid rgba(10, 15, 28, 0.18)',
+                                    background: 'rgba(10, 30, 66, 0.55)',
+                                    border: '1px solid rgba(255, 255, 255, 0.24)',
                                   }}
                                 >
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
@@ -525,7 +526,7 @@ export default function ChatPage() {
                                       onClick={() => handleDownloadChatFile(att)}
                                       title={`Download ${att.filename}`}
                                       style={{
-                                        background: 'rgba(10, 15, 28, 0.18)', border: 'none', borderRadius: '6px',
+                                        background: 'rgba(255, 255, 255, 0.16)', border: 'none', borderRadius: '6px',
                                         padding: '4px 7px', fontSize: '12px', cursor: 'pointer', color: 'inherit',
                                       }}
                                     >
@@ -537,7 +538,7 @@ export default function ChatPage() {
                                       disabled={removingFileId === att.id}
                                       title={`Remove ${att.filename} from chat and project files`}
                                       style={{
-                                        background: 'rgba(10, 15, 28, 0.24)', border: 'none', borderRadius: '6px',
+                                        background: 'rgba(255, 255, 255, 0.2)', border: 'none', borderRadius: '6px',
                                         padding: '4px 8px', fontSize: '11px', fontWeight: 600,
                                         cursor: removingFileId === att.id ? 'wait' : 'pointer',
                                         color: 'inherit',
@@ -566,7 +567,7 @@ export default function ChatPage() {
 
                       {/* Memory sources */}
                       {msg.role === 'assistant' && msg.sourcesUsed !== undefined && msg.sourcesUsed > 0 && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(79, 209, 197, 0.08)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(255, 255, 255, 0.18)' }}>
                           <div className="pulse pulse--recall" style={{ width: '6px', height: '6px' }} />
                           <span style={{ fontSize: '12px', color: 'var(--color-text-muted)', fontWeight: 500 }}>
                             {msg.sourcesUsed} memory source{msg.sourcesUsed > 1 ? 's' : ''} recalled
@@ -584,7 +585,7 @@ export default function ChatPage() {
 
                     {/* User avatar */}
                     {msg.role === 'user' && (
-                      <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'linear-gradient(135deg, var(--color-recall), var(--color-purple))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '13px', color: 'var(--color-ink)', flexShrink: 0, marginLeft: '10px', marginTop: '2px' }}>
+                      <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '13px', color: 'var(--color-ink)', flexShrink: 0, marginLeft: '10px', marginTop: '2px' }}>
                         {user?.name?.charAt(0).toUpperCase() || '?'}
                       </div>
                     )}
@@ -600,8 +601,8 @@ export default function ChatPage() {
           {uploadStatus && (
             <div style={{
               margin: '0 24px 8px', padding: '10px 18px', borderRadius: '12px', fontSize: '13px',
-              background: uploadStatus.startsWith('❌') ? 'rgba(232, 97, 123, 0.06)' : 'rgba(79, 209, 197, 0.06)',
-              border: `1px solid ${uploadStatus.startsWith('❌') ? 'rgba(232, 97, 123, 0.15)' : 'rgba(79, 209, 197, 0.15)'}`,
+              background: uploadStatus.startsWith('❌') ? 'rgba(254, 202, 202, 0.14)' : 'rgba(255, 255, 255, 0.16)',
+              border: `1px solid ${uploadStatus.startsWith('❌') ? 'rgba(254, 202, 202, 0.4)' : 'rgba(255, 255, 255, 0.28)'}`,
               color: uploadStatus.startsWith('❌') ? 'var(--color-conflict)' : 'var(--color-recall)',
               animation: 'slide-up 0.2s ease-out',
             }}>
@@ -611,25 +612,25 @@ export default function ChatPage() {
 
           {/* Error */}
           {error && (
-            <div style={{ margin: '0 24px 8px', padding: '12px 18px', borderRadius: '12px', fontSize: '13px', background: 'rgba(232, 97, 123, 0.06)', border: '1px solid rgba(232, 97, 123, 0.15)', color: 'var(--color-conflict)' }}>
+            <div style={{ margin: '0 24px 8px', padding: '12px 18px', borderRadius: '12px', fontSize: '13px', background: 'rgba(254, 202, 202, 0.14)', border: '1px solid rgba(254, 202, 202, 0.4)', color: 'var(--color-conflict)' }}>
               ⚠️ {error}
             </div>
           )}
 
           {/* Input */}
           <form onSubmit={handleSend} style={{ padding: '12px 24px 24px', flexShrink: 0 }}>
-            <div style={{ maxWidth: '760px', margin: '0 auto', background: 'var(--color-surface)', border: '1px solid rgba(79, 209, 197, 0.08)', borderRadius: '18px', padding: '6px 6px 6px 14px' }}>
+            <div style={{ maxWidth: '760px', margin: '0 auto', background: 'var(--color-surface)', border: '1px solid rgba(255, 255, 255, 0.18)', borderRadius: '18px', padding: '6px 6px 6px 14px' }}>
               {/* Staged file attachment pills */}
               {pendingFiles.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '6px 6px 10px 0', borderBottom: '1px solid rgba(79, 209, 197, 0.08)', marginBottom: '6px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '6px 6px 10px 0', borderBottom: '1px solid rgba(255, 255, 255, 0.18)', marginBottom: '6px' }}>
                   {pendingFiles.map((pf, idx) => (
                     <div
                       key={`${pf.name}-${pf.size}-${idx}`}
                       style={{
                         display: 'inline-flex', alignItems: 'center', gap: '7px',
                         padding: '5px 10px', borderRadius: '10px',
-                        background: 'rgba(79, 209, 197, 0.1)',
-                        border: '1px solid rgba(79, 209, 197, 0.25)',
+                        background: 'rgba(255, 255, 255, 0.18)',
+                        border: '1px solid rgba(255, 255, 255, 0.35)',
                         fontSize: '12px', color: 'var(--color-text-primary)',
                       }}
                     >
@@ -717,8 +718,8 @@ export default function ChatPage() {
         {/* Right Sidebar — Memory Stats + Facts */}
         <aside
           style={{
-            width: '280px', borderLeft: '1px solid rgba(79, 209, 197, 0.06)',
-            background: 'rgba(17, 24, 39, 0.5)', backdropFilter: 'blur(12px)',
+            width: '280px', borderLeft: '1px solid rgba(255, 255, 255, 0.16)',
+            background: 'rgba(17, 43, 92, 0.72)', backdropFilter: 'blur(12px)',
             overflowY: 'auto', padding: '24px', flexShrink: 0,
           }}
         >
@@ -793,8 +794,8 @@ export default function ChatPage() {
                         padding: '8px 10px',
                         borderRadius: '8px',
                         cursor: 'pointer',
-                        background: isActive ? 'rgba(79, 209, 197, 0.1)' : 'rgba(79, 209, 197, 0.03)',
-                        border: `1px solid ${isActive ? 'var(--color-recall)' : 'rgba(79, 209, 197, 0.06)'}`,
+                        background: isActive ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.06)',
+                        border: `1px solid ${isActive ? 'var(--color-recall)' : 'rgba(255, 255, 255, 0.16)'}`,
                         color: 'var(--color-text-primary)',
                         fontFamily: 'var(--font-body)',
                       }}
@@ -825,8 +826,8 @@ export default function ChatPage() {
                     key={fact.id}
                     style={{
                       padding: '8px 12px', borderRadius: '8px',
-                      background: 'rgba(79, 209, 197, 0.03)',
-                      border: '1px solid rgba(79, 209, 197, 0.06)',
+                      background: 'rgba(255, 255, 255, 0.06)',
+                      border: '1px solid rgba(255, 255, 255, 0.16)',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px' }}>

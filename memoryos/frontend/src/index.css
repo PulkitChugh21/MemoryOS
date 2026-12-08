@@ -7,19 +7,19 @@
    ============================================================ */
 
 @theme {
-  --color-ink: #0a0f1c;
-  --color-surface: #111827;
-  --color-surface-raised: #1a2332;
-  --color-surface-glass: rgba(17, 24, 39, 0.7);
-  --color-text-primary: #e8edf5;
-  --color-text-muted: #7a859a;
-  --color-recall: #4fd1c5;
-  --color-recall-bright: #66e8dc;
-  --color-stale: #e8a33d;
-  --color-conflict: #e8617b;
-  --color-healthy: #4ade80;
-  --color-purple: #8b5cf6;
-  --color-blue: #3b82f6;
+  --color-ink: #0a1e42;
+  --color-surface: #112b5c;
+  --color-surface-raised: #183a78;
+  --color-surface-glass: rgba(17, 43, 92, 0.88);
+  --color-text-primary: #ffffff;
+  --color-text-muted: #dbe7ff;
+  --color-recall: #ffffff;
+  --color-recall-bright: #e8f0ff;
+  --color-stale: #fde68a;
+  --color-conflict: #fecaca;
+  --color-healthy: #ffffff;
+  --color-purple: #e2ecff;
+  --color-blue: #ffffff;
   --font-display: 'Space Grotesk', sans-serif;
   --font-body: 'Inter', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
@@ -39,6 +39,7 @@ body {
   font-family: var(--font-body);
   background-color: var(--color-ink);
   color: var(--color-text-primary);
+  color-scheme: dark;
   min-height: 100vh;
   overflow-x: hidden;
 }
@@ -76,8 +77,8 @@ code, pre, .mono { font-family: var(--font-mono); }
 .pulse--healthy { background-color: var(--color-healthy); }
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(79, 209, 197, 0.5); }
-  50% { box-shadow: 0 0 0 8px rgba(79, 209, 197, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.5); }
+  50% { box-shadow: 0 0 0 8px rgba(255, 255, 255, 0); }
 }
 
 /* ============================================
@@ -106,7 +107,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 0 30px rgba(79, 209, 197, 0.35), 0 4px 16px rgba(0,0,0,0.3);
+  box-shadow: 0 0 30px rgba(255, 255, 255, 0.32), 0 4px 16px rgba(4, 14, 34, 0.45);
   transform: translateY(-2px);
 }
 
@@ -117,7 +118,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 .btn-ghost {
   background: transparent;
   color: var(--color-text-muted);
-  border: 1px solid rgba(139, 150, 172, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 10px;
   cursor: pointer;
   transition: all 0.25s;
@@ -126,14 +127,14 @@ code, pre, .mono { font-family: var(--font-mono); }
 
 .btn-ghost:hover {
   color: var(--color-text-primary);
-  border-color: rgba(79, 209, 197, 0.3);
-  background: rgba(79, 209, 197, 0.04);
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.09);
 }
 
 .btn-danger {
   background: transparent;
   color: var(--color-conflict);
-  border: 1px solid rgba(232, 97, 123, 0.2);
+  border: 1px solid rgba(254, 202, 202, 0.35);
   border-radius: 10px;
   cursor: pointer;
   transition: all 0.25s;
@@ -141,8 +142,8 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .btn-danger:hover {
-  background: rgba(232, 97, 123, 0.08);
-  border-color: rgba(232, 97, 123, 0.4);
+  background: rgba(254, 202, 202, 0.14);
+  border-color: rgba(254, 202, 202, 0.6);
 }
 
 /* ============================================
@@ -151,7 +152,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 .input-field {
   background: var(--color-surface-raised);
   color: var(--color-text-primary);
-  border: 1px solid rgba(139, 150, 172, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 12px;
   font-family: var(--font-body);
   transition: all 0.25s;
@@ -159,18 +160,18 @@ code, pre, .mono { font-family: var(--font-mono); }
 
 .input-field:focus {
   border-color: var(--color-recall);
-  box-shadow: 0 0 0 3px rgba(79, 209, 197, 0.12), 0 0 20px rgba(79, 209, 197, 0.06);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22), 0 0 20px rgba(255, 255, 255, 0.14);
   outline: none;
 }
 
-.input-field::placeholder { color: var(--color-text-muted); opacity: 0.5; }
+.input-field::placeholder { color: var(--color-text-muted); opacity: 0.72; }
 
 /* ============================================
    CARDS — Glassmorphism
    ============================================ */
 .card {
   background: var(--color-surface);
-  border: 1px solid rgba(79, 209, 197, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 16px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
@@ -184,14 +185,14 @@ code, pre, .mono { font-family: var(--font-mono); }
   left: 0;
   right: 0;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(79, 209, 197, 0.2), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
   opacity: 0;
   transition: opacity 0.3s;
 }
 
 .card:hover {
-  border-color: rgba(79, 209, 197, 0.15);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(79, 209, 197, 0.08);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 8px 32px rgba(4, 14, 34, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.16);
   transform: translateY(-2px);
 }
 
@@ -215,7 +216,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   height: 600px;
   top: -200px;
   right: -100px;
-  background: radial-gradient(circle, rgba(79, 209, 197, 0.08) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, transparent 70%);
   animation: float-slow 20s ease-in-out infinite;
 }
 
@@ -226,7 +227,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   height: 500px;
   bottom: -150px;
   left: -100px;
-  background: radial-gradient(circle, rgba(139, 92, 246, 0.06) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.14) 0%, transparent 70%);
   animation: float-slow 25s ease-in-out infinite reverse;
 }
 
@@ -245,8 +246,8 @@ code, pre, .mono { font-family: var(--font-mono); }
   z-index: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(79, 209, 197, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(79, 209, 197, 0.02) 1px, transparent 1px);
+    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
   background-size: 60px 60px;
   mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
 }
@@ -297,7 +298,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 .markdown-content code {
   font-family: var(--font-mono);
   font-size: 13px;
-  background: rgba(79, 209, 197, 0.08);
+  background: rgba(255, 255, 255, 0.16);
   color: var(--color-recall-bright);
   padding: 2px 6px;
   border-radius: 4px;
@@ -305,7 +306,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 
 .markdown-content pre {
   background: var(--color-ink);
-  border: 1px solid rgba(79, 209, 197, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   padding: 12px 16px;
   overflow-x: auto;
@@ -367,7 +368,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.75);
+  background: rgba(4, 14, 34, 0.78);
   backdrop-filter: blur(8px);
   z-index: 100;
   padding: 24px;
@@ -378,10 +379,10 @@ code, pre, .mono { font-family: var(--font-mono); }
   width: 100%;
   max-width: 480px;
   background: var(--color-surface);
-  border: 1px solid rgba(79, 209, 197, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 20px;
   padding: 32px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(79, 209, 197, 0.05);
+  box-shadow: 0 24px 64px rgba(4, 14, 34, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.12);
   animation: slide-up 0.3s ease-out;
 }
 
@@ -401,15 +402,15 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .badge--recall {
-  background: rgba(79, 209, 197, 0.1);
+  background: rgba(255, 255, 255, 0.2);
   color: var(--color-recall);
-  border: 1px solid rgba(79, 209, 197, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.28);
 }
 
 .badge--purple {
-  background: rgba(139, 92, 246, 0.1);
+  background: rgba(255, 255, 255, 0.14);
   color: var(--color-purple);
-  border: 1px solid rgba(139, 92, 246, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.26);
 }
 
 /* ============================================
@@ -471,30 +472,30 @@ code, pre, .mono { font-family: var(--font-mono); }
    STAT CARDS & DIVIDERS
    ============================================ */
 .stat-card {
-  background: rgba(17, 24, 39, 0.6);
-  border: 1px solid rgba(79, 209, 197, 0.06);
+  background: rgba(17, 43, 92, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   padding: 14px 18px;
   transition: all 0.25s;
 }
 
 .stat-card:hover {
-  border-color: rgba(79, 209, 197, 0.12);
-  background: rgba(26, 35, 50, 0.8);
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(24, 58, 120, 0.9);
 }
 
 .divider {
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(79, 209, 197, 0.15), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
 }
 
 /* ============================================
    TECH TAGS
    ============================================ */
 .tech-tag {
-  background: rgba(79, 209, 197, 0.06);
+  background: rgba(255, 255, 255, 0.14);
   color: var(--color-recall);
-  border: 1px solid rgba(79, 209, 197, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 8px;
   padding: 3px 12px;
   font-size: 12px;
@@ -504,8 +505,8 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .tech-tag:hover {
-  background: rgba(79, 209, 197, 0.12);
-  border-color: rgba(79, 209, 197, 0.25);
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.4);
 }
 
 /* ============================================
@@ -519,8 +520,9 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .chat-bubble--user {
-  background: linear-gradient(135deg, var(--color-recall), #38b2ac);
-  color: var(--color-ink);
+  background: linear-gradient(135deg, #1b4388, #14336b);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.32);
   border-bottom-right-radius: 4px;
   margin-left: auto;
 }
@@ -528,7 +530,7 @@ code, pre, .mono { font-family: var(--font-mono); }
 .chat-bubble--assistant {
   background: var(--color-surface);
   color: var(--color-text-primary);
-  border: 1px solid rgba(79, 209, 197, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-bottom-left-radius: 4px;
 }
 
@@ -537,11 +539,11 @@ code, pre, .mono { font-family: var(--font-mono); }
    ============================================ */
 .upload-zone:hover {
   border-color: var(--color-recall) !important;
-  background: rgba(79, 209, 197, 0.03) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
 }
 
 @keyframes border-pulse {
-  0%, 100% { border-color: rgba(79, 209, 197, 0.15); }
+  0%, 100% { border-color: rgba(255, 255, 255, 0.28); }
   50% { border-color: var(--color-recall); }
 }
 
@@ -578,7 +580,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   border-radius: 20px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid rgba(79, 209, 197, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   background: var(--color-surface);
   color: var(--color-text-muted);
   cursor: pointer;
@@ -587,13 +589,13 @@ code, pre, .mono { font-family: var(--font-mono); }
 }
 
 .filter-chip:hover {
-  border-color: rgba(79, 209, 197, 0.3);
+  border-color: rgba(255, 255, 255, 0.45);
   color: var(--color-text-primary);
 }
 
 .filter-chip--active {
   border-color: var(--color-recall);
-  background: rgba(79, 209, 197, 0.1);
+  background: rgba(255, 255, 255, 0.2);
   color: var(--color-recall);
 }
 
@@ -603,13 +605,13 @@ code, pre, .mono { font-family: var(--font-mono); }
 .fact-card {
   padding: 8px 12px;
   border-radius: 8px;
-  background: rgba(79, 209, 197, 0.03);
-  border: 1px solid rgba(79, 209, 197, 0.06);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   transition: border-color 0.2s ease;
 }
 
 .fact-card:hover {
-  border-color: rgba(79, 209, 197, 0.15);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .fact-type-badge {
@@ -629,7 +631,7 @@ code, pre, .mono { font-family: var(--font-mono); }
   border-radius: 6px;
   font-size: 11px;
   font-weight: 600;
-  background: rgba(139, 92, 246, 0.1);
+  background: rgba(255, 255, 255, 0.14);
   color: var(--color-purple);
 }
 

@@ -109,15 +109,15 @@ export default function TimelinePage() {
       {/* Header */}
       <header style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '12px 24px', borderBottom: '1px solid rgba(79, 209, 197, 0.06)',
-        backdropFilter: 'blur(12px)', background: 'rgba(10, 15, 28, 0.85)',
+        padding: '12px 24px', borderBottom: '1px solid rgba(255, 255, 255, 0.16)',
+        backdropFilter: 'blur(12px)', background: 'rgba(10, 30, 66, 0.9)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
             style={{ padding: '8px 14px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ fontSize: '16px' }}>←</span> Chat
           </button>
-          <div style={{ width: '1px', height: '24px', background: 'rgba(79, 209, 197, 0.08)' }} />
+          <div style={{ width: '1px', height: '24px', background: 'rgba(255, 255, 255, 0.2)' }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <span style={{ fontSize: '20px' }}>📅</span>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
@@ -143,8 +143,8 @@ export default function TimelinePage() {
               style={{
                 padding: '7px 16px', borderRadius: '20px', fontSize: '13px', fontWeight: 500,
                 border: '1px solid',
-                borderColor: filter === opt.key ? 'var(--color-recall)' : 'rgba(79, 209, 197, 0.1)',
-                background: filter === opt.key ? 'rgba(79, 209, 197, 0.1)' : 'var(--color-surface)',
+                borderColor: filter === opt.key ? 'var(--color-recall)' : 'rgba(255, 255, 255, 0.2)',
+                background: filter === opt.key ? 'rgba(255, 255, 255, 0.2)' : 'var(--color-surface)',
                 color: filter === opt.key ? 'var(--color-recall)' : 'var(--color-text-muted)',
                 cursor: 'pointer', transition: 'all 0.2s ease',
                 fontFamily: 'var(--font-body)',
@@ -171,7 +171,7 @@ export default function TimelinePage() {
             {/* Vertical timeline line */}
             <div style={{
               position: 'absolute', left: '15px', top: '8px', bottom: '8px', width: '2px',
-              background: 'linear-gradient(to bottom, var(--color-recall), rgba(79, 209, 197, 0.05))',
+              background: 'linear-gradient(to bottom, var(--color-recall), rgba(255, 255, 255, 0.12))',
               borderRadius: '1px',
             }} />
 
@@ -207,7 +207,7 @@ export default function TimelinePage() {
                     onClick={() => setExpandedId(isExpanded ? null : event.event_id)}
                     style={{
                       background: 'var(--color-surface)',
-                      border: `1px solid ${isExpanded ? config.color : 'rgba(79, 209, 197, 0.06)'}`,
+                      border: `1px solid ${isExpanded ? config.color : 'rgba(255, 255, 255, 0.16)'}`,
                       borderRadius: '12px',
                       padding: '14px 18px',
                       cursor: 'pointer',
@@ -254,7 +254,7 @@ export default function TimelinePage() {
                     {isExpanded && event.metadata && Object.keys(event.metadata).length > 0 && (
                       <div style={{
                         marginTop: '10px', paddingTop: '10px',
-                        borderTop: '1px solid rgba(79, 209, 197, 0.06)',
+                        borderTop: '1px solid rgba(255, 255, 255, 0.16)',
                         display: 'flex', gap: '12px', flexWrap: 'wrap',
                       }}>
                         {Object.entries(event.metadata).map(([k, v]) => (
