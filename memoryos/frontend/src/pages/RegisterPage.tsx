@@ -54,41 +54,24 @@ export default function RegisterPage() {
       {/* Left hero panel */}
       <div className="auth-hero">
         <div className="auth-hero-inner">
-          <div style={{ display: 'flex', alignItems: 'center', marginBottom: '32px' }}>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, color: '#f5f7ff', letterSpacing: '-0.02em' }}>MemoryOS</span>
-          </div>
-          <h1 className="auth-title">
+          <h1 className="auth-brand">MemoryOS</h1>
+          <p className="auth-tagline">
             Build with{' '}
-            <span style={{ background: 'linear-gradient(135deg, #e0c4eb 0%, #86c1ff 55%, #1878d0 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+            <span style={{ background: 'linear-gradient(135deg, #e0c4eb 0%, #86c1ff 55%, #1878d0 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontWeight: 600 }}>
               persistent
             </span>{' '}
             memory.
-          </h1>
-          <p style={{ fontSize: '17px', lineHeight: '28px', color: 'var(--color-text-muted)', marginBottom: '40px' }}>
-            Create your workspace and give your AI partner the ability to remember everything — every decision, every conversation, forever.
           </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', textAlign: 'left' }}>
-            {[
-              { emoji: '✨', text: 'Free tier — no credit card required' },
-              { emoji: '🔒', text: 'Your data stays yours, always encrypted' },
-              { emoji: '⚡', text: 'Powered by Gemini + semantic vector search' },
-            ].map((item) => (
-              <div key={item.text} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <span style={{ fontSize: '18px' }}>{item.emoji}</span>
-                <span style={{ fontSize: '15px', color: 'var(--color-text-muted)' }}>{item.text}</span>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 
       {/* Right register form */}
       <div className="auth-panel">
         <div className="auth-card">
-          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '4px' }}>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '22px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '4px' }}>
             Create account
           </h2>
-          <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginBottom: '28px' }}>
+          <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginBottom: '18px' }}>
             Get started with MemoryOS
           </p>
 
@@ -100,21 +83,21 @@ export default function RegisterPage() {
           )}
 
           <form onSubmit={handleSubmit} noValidate>
-            <div style={{ marginBottom: '18px' }}>
+            <div style={{ marginBottom: '14px' }}>
               <label htmlFor="register-name" style={labelStyle}>Full Name</label>
               <input id="register-name" type="text" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Pulkit Chugh" style={inputStyle}
                 onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(108, 182, 255, 0.18)'; }}
                 onBlur={(e) => { e.target.style.borderColor = 'rgba(108, 182, 255, 0.2)'; e.target.style.boxShadow = 'none'; }}
               />
             </div>
-            <div style={{ marginBottom: '18px' }}>
+            <div style={{ marginBottom: '14px' }}>
               <label htmlFor="register-email" style={labelStyle}>Email</label>
               <input id="register-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" style={inputStyle}
                 onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(108, 182, 255, 0.18)'; }}
                 onBlur={(e) => { e.target.style.borderColor = 'rgba(108, 182, 255, 0.2)'; e.target.style.boxShadow = 'none'; }}
               />
             </div>
-            <div style={{ marginBottom: '28px' }}>
+            <div style={{ marginBottom: '20px' }}>
               <label htmlFor="register-password" style={labelStyle}>Password</label>
               <input id="register-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="Min 8 characters" style={inputStyle}
                 onFocus={(e) => { e.target.style.borderColor = 'var(--color-recall)'; e.target.style.boxShadow = '0 0 0 3px rgba(108, 182, 255, 0.18)'; }}
@@ -129,7 +112,7 @@ export default function RegisterPage() {
             </button>
           </form>
 
-          <div style={{ height: '1px', margin: '24px 0', background: 'linear-gradient(90deg, transparent, rgba(214, 184, 224, 0.25), rgba(108, 182, 255, 0.3), transparent)' }} />
+          <div style={{ height: '1px', margin: '18px 0', background: 'linear-gradient(90deg, transparent, rgba(214, 184, 224, 0.25), rgba(108, 182, 255, 0.3), transparent)' }} />
 
           <p style={{ textAlign: 'center', fontSize: '14px', color: 'var(--color-text-muted)' }}>
             Already have an account?{' '}

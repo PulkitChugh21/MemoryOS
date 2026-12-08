@@ -52,34 +52,14 @@ export default function LoginPage() {
       {/* Left hero panel */}
       <div className="auth-hero">
         <div className="auth-hero-inner">
-          <div style={{ display: 'flex', alignItems: 'center', marginBottom: '32px' }}>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, color: '#f5f7ff', letterSpacing: '-0.02em' }}>
-              MemoryOS
-            </span>
-          </div>
-          <h1 className="auth-title">
+          <h1 className="auth-brand">MemoryOS</h1>
+          <p className="auth-tagline">
             AI that{' '}
-            <span style={{ background: 'linear-gradient(135deg, #e0c4eb 0%, #86c1ff 55%, #1878d0 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+            <span style={{ background: 'linear-gradient(135deg, #e0c4eb 0%, #86c1ff 55%, #1878d0 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontWeight: 600 }}>
               remembers
             </span>{' '}
             everything.
-          </h1>
-          <p style={{ fontSize: '17px', lineHeight: '28px', color: 'var(--color-text-muted)', marginBottom: '40px' }}>
-            Persistent semantic memory for every project. No more re-explaining context — your AI partner remembers across every session.
           </p>
-          <div className="auth-features">
-            {[
-              { icon: '🧠', label: 'Episodic Memory', desc: 'Remembers conversations' },
-              { icon: '🔍', label: 'Semantic Search', desc: 'Finds relevant context' },
-              { icon: '🔗', label: 'Cross-Session', desc: 'Never forgets' },
-            ].map((f) => (
-              <div key={f.label} style={{ flex: 1 }}>
-                <div style={{ fontSize: '24px', marginBottom: '8px' }}>{f.icon}</div>
-                <div style={{ fontFamily: 'var(--font-display)', fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '4px' }}>{f.label}</div>
-                <div style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>{f.desc}</div>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 
@@ -89,7 +69,7 @@ export default function LoginPage() {
           <h2
             style={{
               fontFamily: 'var(--font-display)',
-              fontSize: '24px',
+              fontSize: '22px',
               fontWeight: 600,
               color: 'var(--color-text-primary)',
               marginBottom: '4px',
@@ -97,7 +77,7 @@ export default function LoginPage() {
           >
             Welcome back
           </h2>
-          <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginBottom: '28px' }}>
+          <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', marginBottom: '20px' }}>
             Sign in to your workspace
           </p>
 
@@ -163,7 +143,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div style={{ height: '1px', margin: '24px 0', background: 'linear-gradient(90deg, transparent, rgba(214, 184, 224, 0.25), rgba(108, 182, 255, 0.3), transparent)' }} />
+          <div style={{ height: '1px', margin: '18px 0', background: 'linear-gradient(90deg, transparent, rgba(214, 184, 224, 0.25), rgba(108, 182, 255, 0.3), transparent)' }} />
 
           <p style={{ textAlign: 'center', fontSize: '14px', color: 'var(--color-text-muted)' }}>
             Don't have an account?{' '}
