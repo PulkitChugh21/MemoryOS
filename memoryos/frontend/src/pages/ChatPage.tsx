@@ -86,7 +86,7 @@ function ThinkingIndicator() {
   return (
     <div style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '18px', animation: 'slide-up 0.3s ease-out' }}>
       {/* Avatar */}
-      <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', flexShrink: 0, marginRight: '10px', marginTop: '2px' }}>
+      <div className="chat-avatar" style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', flexShrink: 0, marginRight: '10px', marginTop: '2px' }}>
         🧠
       </div>
       {/* Bubble */}
@@ -134,6 +134,7 @@ export default function ChatPage() {
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [removingFileId, setRemovingFileId] = useState<string | null>(null);
   const [uploadStatus, setUploadStatus] = useState('');
+  const [showSidebar, setShowSidebar] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
@@ -186,6 +187,7 @@ export default function ChatPage() {
       switchProject(projectId);
       setPendingFiles([]);
       setUploadStatus('');
+      setShowSidebar(false);
     }
   }, [projectId, switchProject]);
 
@@ -228,6 +230,7 @@ export default function ChatPage() {
       }));
       setSessionId(targetSessionId);
       loadSession(loaded);
+      setShowSidebar(false);
     } catch { /* silent */ }
   };
 
@@ -372,26 +375,20 @@ export default function ChatPage() {
   };
 
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className="chat-shell">
       {/* Top Bar */}
-      <header
-        style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '12px 24px', borderBottom: '1px solid rgba(108, 182, 255, 0.14)',
-          flexShrink: 0, backdropFilter: 'blur(12px)', background: 'rgba(2, 9, 22, 0.88)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
+      <header className="app-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
           <button
             onClick={() => navigate('/projects')}
             className="btn-ghost"
-            style={{ padding: '8px 14px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}
+            style={{ padding: '7px 12px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}
           >
-            <span style={{ fontSize: '16px' }}>←</span> Projects
+            <span style={{ fontSize: '16px' }}>←</span> <span className="hide-on-xs">Projects</span>
           </button>
-          <div style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.18)', flexShrink: 0 }} />
+          <div className="hide-on-xs" style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.18)', flexShrink: 0 }} />
           <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: '17px', fontWeight: 600, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {project?.name || 'Loading...'}
             </span>
           </div>
@@ -399,14 +396,27 @@ export default function ChatPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
           {/* Phase 2: Navigation links */}
           <button onClick={() => navigate(`/files/${projectId}`)} className="btn-ghost"
-            style={{ padding: '6px 12px', fontSize: '12px' }}>📁 Files</button>
+            style={{ padding: '6px 10px', fontSize: '12px' }} title="Project Files">
+            📁 <span className="hide-on-xs">Files</span>
+          </button>
           <button onClick={() => navigate(`/timeline/${projectId}`)} className="btn-ghost"
-            style={{ padding: '6px 12px', fontSize: '12px' }}>📅 Timeline</button>
-          <div style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.18)' }} />
-          <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: 'linear-gradient(135deg, #53457d 0%, #2e3e91 52%, #0d68b9 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '12px', color: '#ffffff' }}>
+            style={{ padding: '6px 10px', fontSize: '12px' }} title="Memory Timeline">
+            📅 <span className="hide-on-xs">Timeline</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSidebar(true)}
+            className="btn-ghost chat-sidebar-toggle"
+            style={{ padding: '6px 10px', fontSize: '12px', alignItems: 'center', gap: '4px' }}
+            title="Open Memory Stats & Sessions"
+          >
+            🧠 <span className="hide-on-xs">Memory</span>
+          </button>
+          <div className="hide-on-sm" style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.18)' }} />
+          <div className="hide-on-sm" style={{ width: '28px', height: '28px', borderRadius: '8px', background: 'linear-gradient(135deg, #53457d 0%, #2e3e91 52%, #0d68b9 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '12px', color: '#ffffff' }}>
             {user?.name?.charAt(0).toUpperCase() || '?'}
           </div>
-          <span style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>{user?.name}</span>
+          <span className="hide-on-sm" style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>{user?.name}</span>
         </div>
       </header>
 
@@ -428,7 +438,7 @@ export default function ChatPage() {
           }}
         >
           {/* Messages */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '28px 24px' }}>
+          <div className="chat-messages">
             {messages.length === 0 ? (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
                 <div style={{ textAlign: 'center', maxWidth: '500px', padding: '0 16px' }}>
@@ -462,15 +472,15 @@ export default function ChatPage() {
                   >
                     {/* Assistant avatar */}
                     {msg.role === 'assistant' && (
-                      <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', flexShrink: 0, marginRight: '10px', marginTop: '2px' }}>
+                      <div className="chat-avatar" style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', flexShrink: 0, marginRight: '10px', marginTop: '2px' }}>
                         🧠
                       </div>
                     )}
 
                     <div
+                      className="chat-bubble-wrap"
                       style={{
-                        maxWidth: '80%',
-                        padding: msg.role === 'user' ? '12px 18px' : '16px 20px',
+                        padding: msg.role === 'user' ? '12px 16px' : '15px 18px',
                         borderRadius: '18px',
                         ...(msg.role === 'user'
                           ? {
@@ -495,7 +505,7 @@ export default function ChatPage() {
                                 <div
                                   key={`${msg.id}-${att.id}`}
                                   style={{
-                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px',
                                     padding: '8px 10px', borderRadius: '10px',
                                     background: 'rgba(2, 9, 22, 0.58)',
                                     border: '1px solid rgba(214, 184, 224, 0.26)',
@@ -576,7 +586,7 @@ export default function ChatPage() {
 
                     {/* User avatar */}
                     {msg.role === 'user' && (
-                      <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'linear-gradient(135deg, #53457d 0%, #2e3e91 52%, #0d68b9 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '13px', color: '#ffffff', flexShrink: 0, marginLeft: '10px', marginTop: '2px' }}>
+                      <div className="chat-avatar" style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'linear-gradient(135deg, #53457d 0%, #2e3e91 52%, #0d68b9 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '13px', color: '#ffffff', flexShrink: 0, marginLeft: '10px', marginTop: '2px' }}>
                         {user?.name?.charAt(0).toUpperCase() || '?'}
                       </div>
                     )}
@@ -590,8 +600,8 @@ export default function ChatPage() {
 
           {/* Upload status banner */}
           {uploadStatus && (
-            <div style={{
-              margin: '0 24px 8px', padding: '10px 18px', borderRadius: '12px', fontSize: '13px',
+            <div className="chat-status-banner" style={{
+              padding: '10px 16px', borderRadius: '12px', fontSize: '13px',
               background: uploadStatus.startsWith('❌') ? 'rgba(248, 165, 184, 0.12)' : 'rgba(13, 104, 185, 0.18)',
               border: `1px solid ${uploadStatus.startsWith('❌') ? 'rgba(248, 165, 184, 0.35)' : 'rgba(108, 182, 255, 0.3)'}`,
               color: uploadStatus.startsWith('❌') ? 'var(--color-conflict)' : 'var(--color-recall)',
@@ -603,13 +613,13 @@ export default function ChatPage() {
 
           {/* Error */}
           {error && (
-            <div style={{ margin: '0 24px 8px', padding: '12px 18px', borderRadius: '12px', fontSize: '13px', background: 'rgba(248, 165, 184, 0.12)', border: '1px solid rgba(248, 165, 184, 0.35)', color: 'var(--color-conflict)' }}>
+            <div className="chat-status-banner" style={{ padding: '12px 16px', borderRadius: '12px', fontSize: '13px', background: 'rgba(248, 165, 184, 0.12)', border: '1px solid rgba(248, 165, 184, 0.35)', color: 'var(--color-conflict)' }}>
               ⚠️ {error}
             </div>
           )}
 
           {/* Input */}
-          <form onSubmit={handleSend} style={{ padding: '12px 24px 24px', flexShrink: 0 }}>
+          <form onSubmit={handleSend} className="chat-composer">
             <div style={{ maxWidth: '760px', margin: '0 auto', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.18)', borderRadius: '18px', padding: '6px 6px 6px 14px' }}>
               {/* Staged file attachment pills */}
               {pendingFiles.length > 0 && (
@@ -706,17 +716,27 @@ export default function ChatPage() {
           </form>
         </div>
 
+        {/* Mobile/Tablet Sidebar Backdrop */}
+        {showSidebar && (
+          <div className="chat-sidebar-backdrop" onClick={() => setShowSidebar(false)} />
+        )}
+
         {/* Right Sidebar — Memory Stats + Facts */}
-        <aside
-          style={{
-            width: '280px', borderLeft: '1px solid rgba(108, 182, 255, 0.14)',
-            background: 'rgba(7, 18, 43, 0.78)', backdropFilter: 'blur(12px)',
-            overflowY: 'auto', padding: '24px', flexShrink: 0,
-          }}
-        >
-          <h3 style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-text-muted)', margin: '0 0 18px' }}>
-            Memory Stats
-          </h3>
+        <aside className={`chat-sidebar ${showSidebar ? 'chat-sidebar--open' : ''}`}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
+            <h3 style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-text-muted)', margin: 0 }}>
+              Memory Stats
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowSidebar(false)}
+              aria-label="Close memory panel"
+              className="btn-ghost chat-sidebar-close"
+              style={{ padding: '4px 8px', fontSize: '12px', lineHeight: 1 }}
+            >
+              ✕
+            </button>
+          </div>
 
           {stats ? (
             <div>
@@ -762,7 +782,7 @@ export default function ChatPage() {
               </h3>
               <button
                 type="button"
-                onClick={() => clearChat()}
+                onClick={() => { clearChat(); setShowSidebar(false); }}
                 className="btn-ghost"
                 style={{ padding: '3px 8px', fontSize: '11px' }}
                 title="Start a new conversation session"

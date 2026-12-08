@@ -218,40 +218,36 @@ export default function FilesPage() {
   return (
     <div style={{ minHeight: '100vh' }}>
       {/* Header */}
-      <header style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '12px 24px', borderBottom: '1px solid rgba(108, 182, 255, 0.14)',
-        backdropFilter: 'blur(12px)', background: 'rgba(2, 9, 22, 0.88)',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+      <header className="app-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
-            style={{ padding: '8px 14px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ fontSize: '16px' }}>←</span> Chat
+            style={{ padding: '7px 12px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+            <span style={{ fontSize: '16px' }}>←</span> <span className="hide-on-xs">Chat</span>
           </button>
-          <div style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.2)' }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '20px' }}>📁</span>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+          <div className="hide-on-xs" style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.2)', flexShrink: 0 }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+            <span style={{ fontSize: '18px', flexShrink: 0 }}>📁</span>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: '17px', fontWeight: 600, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {project?.name || 'Loading...'} — Files
             </span>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
           <button onClick={() => navigate(`/timeline/${projectId}`)} className="btn-ghost"
-            style={{ padding: '8px 14px', fontSize: '13px' }}>📅 Timeline</button>
+            style={{ padding: '7px 12px', fontSize: '13px' }}>📅 <span className="hide-on-xs">Timeline</span></button>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
-            style={{ padding: '8px 14px', fontSize: '13px' }}>💬 Chat</button>
+            style={{ padding: '7px 12px', fontSize: '13px' }}>💬 <span className="hide-on-xs">Chat</span></button>
         </div>
       </header>
 
-      <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px 24px' }}>
+      <div className="page-container--medium">
         {/* Upload Zone */}
         <div
           onDrop={onDrop}
           onDragOver={onDragOver}
           onDragLeave={onDragLeave}
           onClick={() => !isUploading && fileInputRef.current?.click()}
-          className="upload-zone"
+          className="upload-zone upload-dropzone"
           style={{
             border: `2px dashed ${isDragging ? 'var(--color-recall)' : 'rgba(108, 182, 255, 0.35)'}`,
             borderRadius: '16px',
@@ -375,7 +371,7 @@ export default function FilesPage() {
             {files.map((file) => (
               <div
                 key={file.id}
-                className="glass-card"
+                className="glass-card file-row"
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   padding: '14px 18px', borderRadius: '12px',
@@ -383,13 +379,13 @@ export default function FilesPage() {
                   transition: 'border-color 0.2s ease',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: '1 1 200px' }}>
                   <span style={{ fontSize: '22px', flexShrink: 0 }}>{getFileIcon(file.filename)}</span>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {file.filename}
                     </div>
-                    <div style={{ display: 'flex', gap: '12px', fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '3px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '3px' }}>
                       <span>{formatBytes(file.size_bytes)}</span>
                       <span>{file.chunk_count} chunks</span>
                       <span>v{file.version}</span>

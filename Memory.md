@@ -203,6 +203,7 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-08 | Added `.pptx` slide/table/notes extraction via `python-pptx`, plus persistent chat file attachment cards (with or without prompt text) stored inline in episode records and synchronized with Project Files for direct in-chat download & removal |
 | 2026-12-08 | Redesigned frontend theme using the jellyfish artwork palette (`#020916` abyssal base, `#07122b`/`#0e1e48` surfaces, `#53457d`–`#2e3e91`–`#0d68b9` blends, `#d6b8e0` lilac & `#6cb6ff` sky-azure accents, `#f5f7ff` crisp text), plain radial background, rethemed `favicon.svg` + `index.html`, and zero glowing dots |
 | 2026-12-08 | Fixed modal viewport overflow (`max-height: calc(100dvh - 32px)`, `overflow-y: auto`) in `index.css` and refactored `Profile Settings` in `ProjectsPage.tsx` into a compact responsive 2-column layout so all settings fit cleanly within normal screens without clipping |
+| 2026-12-08 | Made entire website responsive across desktop, tablet (`<= 960px`), and smartphone (`<= 640px` / `<= 440px`): adaptive auth split-to-stack layouts, wrapping headers & file rows, `minmax(min(100%, 280px), 1fr)` projects grid, `100dvh` mobile chat shell, and a slide-over Memory Stats/Sessions/Facts drawer on tablet & mobile |
 
 ## 📝 How to Update This File
 

@@ -48,37 +48,16 @@ export default function LoginPage() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', position: 'relative', overflow: 'hidden' }}>
-      {/* Animated background */}
-
+    <div className="auth-layout">
       {/* Left hero panel */}
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-          padding: '60px',
-          position: 'relative',
-          zIndex: 1,
-        }}
-      >
-        <div style={{ maxWidth: '480px' }}>
+      <div className="auth-hero">
+        <div className="auth-hero-inner">
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: '32px' }}>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, color: '#f5f7ff', letterSpacing: '-0.02em' }}>
               MemoryOS
             </span>
           </div>
-          <h1
-            style={{
-              fontFamily: 'var(--font-display)',
-              fontSize: '44px',
-              lineHeight: '52px',
-              fontWeight: 700,
-              color: 'var(--color-text-primary)',
-              marginBottom: '20px',
-            }}
-          >
+          <h1 className="auth-title">
             AI that{' '}
             <span style={{ background: 'linear-gradient(135deg, #e0c4eb 0%, #86c1ff 55%, #1878d0 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
               remembers
@@ -88,7 +67,7 @@ export default function LoginPage() {
           <p style={{ fontSize: '17px', lineHeight: '28px', color: 'var(--color-text-muted)', marginBottom: '40px' }}>
             Persistent semantic memory for every project. No more re-explaining context — your AI partner remembers across every session.
           </p>
-          <div style={{ display: 'flex', gap: '24px' }}>
+          <div className="auth-features">
             {[
               { icon: '🧠', label: 'Episodic Memory', desc: 'Remembers conversations' },
               { icon: '🔍', label: 'Semantic Search', desc: 'Finds relevant context' },
@@ -105,28 +84,8 @@ export default function LoginPage() {
       </div>
 
       {/* Right login form */}
-      <div
-        style={{
-          width: '480px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '40px',
-          position: 'relative',
-          zIndex: 1,
-        }}
-      >
-        <div
-          style={{
-            width: '100%',
-            maxWidth: '380px',
-            background: 'linear-gradient(160deg, rgba(12, 26, 62, 0.94) 0%, rgba(6, 15, 36, 0.98) 100%)',
-            border: '1px solid rgba(108, 182, 255, 0.2)',
-            borderRadius: '20px',
-            padding: '40px 32px',
-            boxShadow: '0 16px 64px rgba(2, 9, 22, 0.8), 0 0 0 1px rgba(214, 184, 224, 0.1)',
-          }}
-        >
+      <div className="auth-panel">
+        <div className="auth-card">
           <h2
             style={{
               fontFamily: 'var(--font-display)',

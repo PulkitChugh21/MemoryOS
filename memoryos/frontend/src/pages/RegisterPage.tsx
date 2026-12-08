@@ -49,15 +49,15 @@ export default function RegisterPage() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', position: 'relative', overflow: 'hidden' }}>
+    <div className="auth-layout">
 
       {/* Left hero panel */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '60px', position: 'relative', zIndex: 1 }}>
-        <div style={{ maxWidth: '480px' }}>
+      <div className="auth-hero">
+        <div className="auth-hero-inner">
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: '32px' }}>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 700, color: '#f5f7ff', letterSpacing: '-0.02em' }}>MemoryOS</span>
           </div>
-          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '44px', lineHeight: '52px', fontWeight: 700, color: 'var(--color-text-primary)', marginBottom: '20px' }}>
+          <h1 className="auth-title">
             Build with{' '}
             <span style={{ background: 'linear-gradient(135deg, #e0c4eb 0%, #86c1ff 55%, #1878d0 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
               persistent
@@ -67,7 +67,7 @@ export default function RegisterPage() {
           <p style={{ fontSize: '17px', lineHeight: '28px', color: 'var(--color-text-muted)', marginBottom: '40px' }}>
             Create your workspace and give your AI partner the ability to remember everything — every decision, every conversation, forever.
           </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', textAlign: 'left' }}>
             {[
               { emoji: '✨', text: 'Free tier — no credit card required' },
               { emoji: '🔒', text: 'Your data stays yours, always encrypted' },
@@ -83,18 +83,8 @@ export default function RegisterPage() {
       </div>
 
       {/* Right register form */}
-      <div style={{ width: '480px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px', position: 'relative', zIndex: 1 }}>
-        <div
-          style={{
-            width: '100%',
-            maxWidth: '380px',
-            background: 'linear-gradient(160deg, rgba(12, 26, 62, 0.94) 0%, rgba(6, 15, 36, 0.98) 100%)',
-            border: '1px solid rgba(108, 182, 255, 0.2)',
-            borderRadius: '20px',
-            padding: '40px 32px',
-            boxShadow: '0 16px 64px rgba(2, 9, 22, 0.8), 0 0 0 1px rgba(214, 184, 224, 0.1)',
-          }}
-        >
+      <div className="auth-panel">
+        <div className="auth-card">
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '24px', fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: '4px' }}>
             Create account
           </h2>

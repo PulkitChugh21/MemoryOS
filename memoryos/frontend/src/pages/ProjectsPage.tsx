@@ -170,24 +170,24 @@ export default function ProjectsPage() {
     <div style={{ minHeight: '100vh', position: 'relative' }}>
 
       {/* Header */}
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 28px', borderBottom: '1px solid rgba(108, 182, 255, 0.14)', position: 'relative', zIndex: 10, backdropFilter: 'blur(12px)', background: 'rgba(2, 9, 22, 0.88)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <header className="app-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
           <span style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 700, color: '#f5f7ff', letterSpacing: '-0.02em' }}>MemoryOS</span>
-          <span className="badge badge--recall" style={{ marginLeft: '8px' }}>Phase 2</span>
+          <span className="badge badge--recall hide-on-xs" style={{ marginLeft: '6px' }}>Phase 2</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }} ref={menuRef}>
           <button
             onClick={() => setShowUserMenu(!showUserMenu)}
             style={{
-              display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 14px',
+              display: 'flex', alignItems: 'center', gap: '10px', padding: '7px 12px',
               background: showUserMenu ? 'var(--color-surface-raised)' : 'transparent',
               border: '1px solid rgba(108, 182, 255, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s',
             }}
           >
-            <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'linear-gradient(135deg, #53457d 0%, #2e3e91 52%, #0d68b9 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '14px', color: '#ffffff' }}>
+            <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'linear-gradient(135deg, #53457d 0%, #2e3e91 52%, #0d68b9 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '14px', color: '#ffffff', flexShrink: 0 }}>
               {user?.name?.charAt(0).toUpperCase() || '?'}
             </div>
-            <span style={{ fontSize: '14px', color: 'var(--color-text-primary)', fontWeight: 500 }}>{user?.name}</span>
+            <span className="user-pill-name" style={{ fontSize: '14px', color: 'var(--color-text-primary)', fontWeight: 500 }}>{user?.name}</span>
             <span style={{ fontSize: '10px', color: 'var(--color-text-muted)', transform: showUserMenu ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>▼</span>
           </button>
 
@@ -209,9 +209,9 @@ export default function ProjectsPage() {
         </div>
       </header>
 
-      <main style={{ maxWidth: '1080px', margin: '0 auto', padding: '40px 28px', position: 'relative', zIndex: 1 }}>
+      <main className="page-container">
         {/* Title Row */}
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: '36px' }}>
+        <div className="page-title-row">
           <div>
             <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '32px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 6px 0' }}>Projects</h1>
             <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', margin: 0 }}>
@@ -230,14 +230,14 @@ export default function ProjectsPage() {
             <p style={{ marginTop: '16px', color: 'var(--color-text-muted)', fontSize: '14px' }}>Loading projects...</p>
           </div>
         ) : projects.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '80px 24px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.16)', borderRadius: '20px' }}>
+          <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.16)', borderRadius: '20px' }}>
             <div style={{ fontSize: '48px', marginBottom: '16px' }}>🧠</div>
             <p style={{ fontFamily: 'var(--font-display)', fontSize: '22px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 8px' }}>No projects yet</p>
             <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', margin: '0 0 28px' }}>Create your first project to start building persistent AI memory.</p>
             <button onClick={() => setShowCreate(true)} className="btn-primary" style={{ padding: '12px 28px', fontSize: '15px' }}>+ Create First Project</button>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '18px' }}>
+          <div className="projects-grid">
             {projects.map((project, i) => (
               <div
                 key={project.id}

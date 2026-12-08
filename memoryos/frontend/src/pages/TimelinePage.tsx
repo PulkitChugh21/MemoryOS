@@ -107,33 +107,29 @@ export default function TimelinePage() {
   return (
     <div style={{ minHeight: '100vh' }}>
       {/* Header */}
-      <header style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '12px 24px', borderBottom: '1px solid rgba(108, 182, 255, 0.14)',
-        backdropFilter: 'blur(12px)', background: 'rgba(2, 9, 22, 0.88)',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+      <header className="app-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
-            style={{ padding: '8px 14px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ fontSize: '16px' }}>←</span> Chat
+            style={{ padding: '7px 12px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+            <span style={{ fontSize: '16px' }}>←</span> <span className="hide-on-xs">Chat</span>
           </button>
-          <div style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.2)' }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '20px' }}>📅</span>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '18px', fontWeight: 600, color: 'var(--color-text-primary)' }}>
+          <div className="hide-on-xs" style={{ width: '1px', height: '24px', background: 'rgba(108, 182, 255, 0.2)', flexShrink: 0 }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+            <span style={{ fontSize: '18px', flexShrink: 0 }}>📅</span>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: '17px', fontWeight: 600, color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {project?.name || 'Loading...'} — Timeline
             </span>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
           <button onClick={() => navigate(`/files/${projectId}`)} className="btn-ghost"
-            style={{ padding: '8px 14px', fontSize: '13px' }}>📁 Files</button>
+            style={{ padding: '7px 12px', fontSize: '13px' }}>📁 <span className="hide-on-xs">Files</span></button>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
-            style={{ padding: '8px 14px', fontSize: '13px' }}>💬 Chat</button>
+            style={{ padding: '7px 12px', fontSize: '13px' }}>💬 <span className="hide-on-xs">Chat</span></button>
         </div>
       </header>
 
-      <div style={{ maxWidth: '700px', margin: '0 auto', padding: '32px 24px' }}>
+      <div className="page-container--narrow">
         {/* Filter Chips */}
         <div style={{ display: 'flex', gap: '8px', marginBottom: '28px', flexWrap: 'wrap' }}>
           {FILTER_OPTIONS.map((opt) => (
@@ -215,7 +211,7 @@ export default function TimelinePage() {
                     }}
                   >
                     {/* Top row */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                         <span style={{ fontSize: '16px', flexShrink: 0 }}>{config.icon}</span>
                         <span style={{
