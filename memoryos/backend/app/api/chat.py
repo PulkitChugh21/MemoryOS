@@ -18,6 +18,7 @@ import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select, update
@@ -31,20 +32,32 @@ from app.llm.embeddings import generate_embedding, generate_query_embedding
 from app.llm.gemini_client import generate_response, generate_response_stream
 from app.llm.prompt_builder import build_prompt
 from app.memory.episodic import (
+    encode_assistant_with_recalled,
     encode_message_with_attachments,
     get_recent_episodes,
     plain_episode_text,
     store_episode,
 )
+from app.memory.project_search import (
+    analyze_cross_project_intent,
+    retrieve_cross_project_context,
+)
 from app.memory.retrieval import retrieve_context
 from app.memory.semantic import scroll_file_chunks, upsert_embeddings_batch
 from app.memory.structured import get_all_facts_text, store_facts_batch
-from app.schemas import ChatMessage, ChatResponse, ErrorResponse
+from app.schemas import ChatMessage, ChatResponse, CrossProjectMatch, ErrorResponse
 
 logger = get_logger("api.chat")
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
 _background_tasks_refs: set[asyncio.Task] = set()
+
+_BROAD_DUMP_REFUSAL = (
+    "To keep workspace memory scoped to what you search for, I don't return all memories "
+    "across every project in your account at once. Please search by a specific keyword, "
+    "technology (such as **Python**, **PostgreSQL**, or **React**), file name, or project topic, "
+    "and I'll pull details only for matching projects."
+)
 
 
 async def _prepare_chat_inputs(
@@ -52,10 +65,13 @@ async def _prepare_chat_inputs(
     user_id: str,
     session_id: uuid.UUID,
     message: str,
+    raw_user_text: str | None = None,
 ):
     """
     Run project verification, episode/fact loads, query embedding, and Qdrant
     file-chunk scroll concurrently in a single parallel phase.
+    When the user asks to recall or search details from another project in their
+    account, resolves ONLY projects matching their searched terms.
     """
     from app.api.projects import _get_user_project
 
@@ -103,20 +119,62 @@ async def _prepare_chat_inputs(
         preloaded_docs=preloaded_docs,
     )
 
+    cross_query = (raw_user_text if raw_user_text is not None else message).strip()
+    should_cross, cross_terms, explicit_cross = analyze_cross_project_intent(
+        cross_query,
+        retrieved_chunks,
+        structured_facts,
+    )
+
+    cross_project_sections: list[dict] = []
+    recalled_projects: list[dict] = []
+    cross_project_note: Optional[str] = None
+    blocked_broad_dump = bool(should_cross and explicit_cross and not cross_terms)
+
+    if should_cross:
+        if blocked_broad_dump:
+            cross_project_note = _BROAD_DUMP_REFUSAL
+        elif cross_terms:
+            cross_project_sections, recalled_projects = await run_readonly(
+                lambda db: retrieve_cross_project_context(
+                    db=db,
+                    user_id=user_id,
+                    current_project_id=project_id,
+                    query=cross_query,
+                    terms=cross_terms,
+                    query_vector=query_embedding,
+                )
+            )
+            if not cross_project_sections and explicit_cross:
+                cross_project_note = (
+                    f"Searched the user's other projects for ({', '.join(cross_terms)}), "
+                    "and found 0 matching projects. Tell the user clearly that no other project matched those search terms."
+                )
+
     project_context = ""
     if project.tech_stack:
         project_context = f"Tech stack: {', '.join(project.tech_stack)}"
 
     system_instruction, user_prompt = build_prompt(
         user_message=message,
-        retrieved_chunks=retrieved_chunks,
-        recent_history=recent_history,
+        retrieved_chunks=[] if blocked_broad_dump else retrieved_chunks,
+        recent_history=[] if blocked_broad_dump else recent_history,
         project_name=project.name,
         project_context=project_context,
-        structured_facts=structured_facts,
+        structured_facts=[] if blocked_broad_dump else structured_facts,
+        cross_project_sections=cross_project_sections,
+        cross_project_note=cross_project_note,
     )
 
-    return query_embedding, retrieved_chunks, structured_facts, system_instruction, user_prompt
+    return (
+        query_embedding,
+        retrieved_chunks,
+        structured_facts,
+        recalled_projects,
+        blocked_broad_dump,
+        system_instruction,
+        user_prompt,
+    )
 
 
 async def _store_turn_episodes(
@@ -304,9 +362,40 @@ async def chat(
         attached_names = ", ".join(a.filename for a in payload.attachments)
         rag_message = f"{clean_message}\n\n[Attached files: {attached_names}]"
 
-    query_embedding, retrieved_chunks, structured_facts, system_instruction, user_prompt = (
-        await _prepare_chat_inputs(project_id, user_id, session_id, rag_message)
+    (
+        query_embedding,
+        retrieved_chunks,
+        structured_facts,
+        recalled_projects,
+        blocked_broad_dump,
+        system_instruction,
+        user_prompt,
+    ) = await _prepare_chat_inputs(
+        project_id,
+        user_id,
+        session_id,
+        rag_message,
+        raw_user_text=clean_message,
     )
+
+    if blocked_broad_dump:
+        try:
+            await _store_turn_episodes(
+                project_id=project_id,
+                session_id=session_id,
+                user_message=encoded_user_msg,
+                response_text=_BROAD_DUMP_REFUSAL,
+            )
+        except Exception as e:
+            logger.error("chat_guardrail_storage_error", error=str(e)[:200])
+
+        return ChatResponse(
+            response=_BROAD_DUMP_REFUSAL,
+            session_id=session_id,
+            sources_used=0,
+            attachments=payload.attachments,
+            recalled_projects=[],
+        )
 
     try:
         response_text = await generate_response(
@@ -335,23 +424,27 @@ async def chat(
             },
         )
 
+    stored_assistant_text = encode_assistant_with_recalled(response_text, recalled_projects)
+
     try:
         user_ep_id, assistant_ep_id = await _store_turn_episodes(
             project_id=project_id,
             session_id=session_id,
             user_message=encoded_user_msg,
-            response_text=response_text,
+            response_text=stored_assistant_text,
         )
-        background_tasks.add_task(
-            _finalize_chat_turn_background,
-            project_id,
-            session_id,
-            user_ep_id,
-            assistant_ep_id,
-            plain_episode_text(encoded_user_msg),
-            response_text,
-            query_embedding,
-        )
+        # Skip copying foreign-project summaries into this workspace's semantic/fact stores
+        if not recalled_projects:
+            background_tasks.add_task(
+                _finalize_chat_turn_background,
+                project_id,
+                session_id,
+                user_ep_id,
+                assistant_ep_id,
+                plain_episode_text(encoded_user_msg),
+                response_text,
+                query_embedding,
+            )
     except Exception as e:
         logger.error("chat_storage_error", error=str(e)[:200])
 
@@ -361,13 +454,15 @@ async def chat(
         session_id=str(session_id),
         sources_used=len(retrieved_chunks),
         facts_in_context=len(structured_facts),
+        recalled_projects=len(recalled_projects),
     )
 
     return ChatResponse(
         response=response_text,
         session_id=session_id,
-        sources_used=len(retrieved_chunks),
+        sources_used=len(retrieved_chunks) + len(recalled_projects),
         attachments=payload.attachments,
+        recalled_projects=[CrossProjectMatch(**m) for m in recalled_projects],
     )
 
 
@@ -393,8 +488,20 @@ async def chat_stream(
     if clean_message and payload.attachments:
         rag_message = f"{clean_message}\n\n[Attached files: {', '.join(a.filename for a in payload.attachments)}]"
 
-    query_embedding, retrieved_chunks, _, system_instruction, user_prompt = (
-        await _prepare_chat_inputs(project_id, user_id, session_id, rag_message)
+    (
+        query_embedding,
+        retrieved_chunks,
+        _,
+        recalled_projects,
+        blocked_broad_dump,
+        system_instruction,
+        user_prompt,
+    ) = await _prepare_chat_inputs(
+        project_id,
+        user_id,
+        session_id,
+        rag_message,
+        raw_user_text=clean_message,
     )
 
     async def event_generator():
@@ -406,42 +513,54 @@ async def chat_stream(
                 "event": "metadata",
                 "data": json.dumps({
                     "session_id": str(session_id),
-                    "sources_used": len(retrieved_chunks),
+                    "sources_used": 0 if blocked_broad_dump else len(retrieved_chunks) + len(recalled_projects),
+                    "recalled_projects": [
+                        {**m, "project_id": str(m["project_id"])} for m in recalled_projects
+                    ],
                 }),
             }
 
-            async for chunk in generate_response_stream(
-                prompt=user_prompt,
-                system_instruction=system_instruction,
-            ):
-                full_response.append(chunk)
+            if blocked_broad_dump:
+                full_response.append(_BROAD_DUMP_REFUSAL)
                 yield {
                     "event": "chunk",
-                    "data": json.dumps({"text": chunk}),
+                    "data": json.dumps({"text": _BROAD_DUMP_REFUSAL}),
                 }
+            else:
+                async for chunk in generate_response_stream(
+                    prompt=user_prompt,
+                    system_instruction=system_instruction,
+                ):
+                    full_response.append(chunk)
+                    yield {
+                        "event": "chunk",
+                        "data": json.dumps({"text": chunk}),
+                    }
 
             complete_response = "".join(full_response)
+            stored_complete = encode_assistant_with_recalled(complete_response, recalled_projects)
 
             try:
                 user_ep_id, assistant_ep_id = await _store_turn_episodes(
                     project_id=project_id,
                     session_id=session_id,
                     user_message=encoded_user_msg,
-                    response_text=complete_response,
+                    response_text=stored_complete,
                 )
-                task = asyncio.create_task(
-                    _finalize_chat_turn_background(
-                        project_id,
-                        session_id,
-                        user_ep_id,
-                        assistant_ep_id,
-                        plain_episode_text(encoded_user_msg),
-                        complete_response,
-                        query_embedding,
+                if not blocked_broad_dump and not recalled_projects:
+                    task = asyncio.create_task(
+                        _finalize_chat_turn_background(
+                            project_id,
+                            session_id,
+                            user_ep_id,
+                            assistant_ep_id,
+                            plain_episode_text(encoded_user_msg),
+                            complete_response,
+                            query_embedding,
+                        )
                     )
-                )
-                _background_tasks_refs.add(task)
-                task.add_done_callback(_background_tasks_refs.discard)
+                    _background_tasks_refs.add(task)
+                    task.add_done_callback(_background_tasks_refs.discard)
             except Exception as store_err:
                 logger.error("stream_store_error", error=str(store_err)[:200])
 

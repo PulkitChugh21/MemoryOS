@@ -188,9 +188,41 @@ class ProjectResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ProjectSearchSnippet(BaseModel):
+    """Excerpt explaining where a search keyword matched inside a project."""
+    source_type: str  # metadata | tech_stack | fact | episode | file
+    label: str
+    snippet: str
+    timestamp: Optional[datetime] = None
+
+
+class ProjectSearchHit(BaseModel):
+    """Project search result with relevance score, counts, and snippets."""
+    project: ProjectResponse
+    score: float
+    match_counts: dict[str, int] = Field(default_factory=dict)
+    matches: list[ProjectSearchSnippet] = Field(default_factory=list)
+
+
+class ProjectSearchResponse(BaseModel):
+    """Response for cross-project keyword search scoped to the current user."""
+    query: str
+    terms: list[str]
+    results: list[ProjectSearchHit]
+    total: int
+
+
 class ProjectListResponse(BaseModel):
     projects: list[ProjectResponse]
     total: int
+
+
+class CrossProjectMatch(BaseModel):
+    """Matched prior project metadata surfaced during targeted chat recall."""
+    project_id: UUID
+    project_name: str
+    match_sources: list[str] = Field(default_factory=list)
+    snippet: str = ""
 
 
 # ===========================
@@ -227,6 +259,7 @@ class ChatResponse(BaseModel):
     session_id: UUID
     sources_used: int = 0  # How many memory chunks were retrieved
     attachments: list[ChatFileAttachment] = Field(default_factory=list)
+    recalled_projects: list[CrossProjectMatch] = Field(default_factory=list)
 
 
 # ===========================
@@ -242,6 +275,7 @@ class EpisodeResponse(BaseModel):
     token_count: int
     created_at: datetime
     attachments: list[ChatFileAttachment] = Field(default_factory=list)
+    recalled_projects: list[CrossProjectMatch] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
 

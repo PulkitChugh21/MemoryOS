@@ -18,6 +18,52 @@ from app.db.models import MemoryEpisode
 logger = get_logger("memory.episodic")
 
 _ATTACH_PREFIX = "[[MEMORYOS_FILES:"
+_RECALLED_PREFIX = "[[MEMORYOS_RECALLED:"
+
+
+def encode_assistant_with_recalled(
+    message: str,
+    recalled_projects: list[dict] | None,
+) -> str:
+    """Embed matched cross-project metadata cleanly inside assistant episode content."""
+    if not recalled_projects:
+        return message
+    payload = [
+        {
+            "project_id": str(rp.get("project_id", "")),
+            "project_name": str(rp.get("project_name", "")),
+            "match_sources": list(rp.get("match_sources") or []),
+            "snippet": str(rp.get("snippet", ""))[:160],
+        }
+        for rp in recalled_projects
+        if rp.get("project_id") and rp.get("project_name")
+    ]
+    if not payload:
+        return message
+    meta_json = json.dumps(payload, separators=(",", ":"), default=str)
+    clean_msg = (message or "").strip()
+    return f"{_RECALLED_PREFIX}{meta_json}]]\n{clean_msg}" if clean_msg else f"{_RECALLED_PREFIX}{meta_json}]]"
+
+
+def decode_assistant_recalled(raw_content: str) -> tuple[str, list[dict]]:
+    """Extract (clean_text, recalled_projects_list) from an assistant episode string."""
+    if not raw_content or not raw_content.startswith(_RECALLED_PREFIX):
+        return raw_content, []
+    header, sep, rest = raw_content.partition("\n")
+    if not header.endswith("]]"):
+        return raw_content, []
+    meta_str = header[len(_RECALLED_PREFIX) : -2]
+    try:
+        parsed = json.loads(meta_str)
+        if isinstance(parsed, list):
+            valid = [
+                rp for rp in parsed
+                if isinstance(rp, dict) and rp.get("project_id") and rp.get("project_name")
+            ]
+            return (rest if sep else ""), valid
+    except Exception:
+        pass
+    return raw_content, []
 
 
 def encode_message_with_attachments(
@@ -54,7 +100,8 @@ def decode_message_attachments(raw_content: str) -> tuple[str, list[dict]]:
 
 def plain_episode_text(raw_content: str) -> str:
     """Return human-readable text without metadata tags for prompts, BM25, and previews."""
-    text, attachments = decode_message_attachments(raw_content)
+    text_without_recalled, _ = decode_assistant_recalled(raw_content)
+    text, attachments = decode_message_attachments(text_without_recalled)
     if text and text.strip():
         return text
     if attachments:

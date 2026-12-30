@@ -17,6 +17,7 @@ from app.db.models import MemoryEpisode, MemoryFact, Project, ProjectFile
 from app.db.session import run_readonly
 from app.memory.episodic import (
     count_episodes,
+    decode_assistant_recalled,
     decode_message_attachments,
     get_recent_episodes,
     get_session_history,
@@ -26,6 +27,7 @@ from app.memory.semantic import get_collection_info
 from app.memory.structured import count_facts, get_fact_by_id, get_facts
 from app.schemas import (
     ChatFileAttachment,
+    CrossProjectMatch,
     EpisodeListResponse,
     EpisodeResponse,
     FactListResponse,
@@ -44,9 +46,21 @@ async def _serialize_episodes(
     project_id: uuid.UUID,
     episodes: list,
 ) -> list[EpisodeResponse]:
-    """Decode inline attachment markers and sync against active (non-deleted) project files."""
-    decoded = [(ep, *decode_message_attachments(ep.content)) for ep in episodes]
-    has_any_attachments = any(atts for _, _, atts in decoded)
+    """Decode inline attachment and cross-project recall markers and sync active resources."""
+    decoded = []
+    for ep in episodes:
+        body_no_rec, raw_recalled = decode_assistant_recalled(ep.content)
+        clean_text, raw_atts = decode_message_attachments(body_no_rec)
+        decoded.append((ep, clean_text, raw_atts, raw_recalled))
+
+    has_any_attachments = any(atts for _, _, atts, _ in decoded)
+    recalled_proj_ids = []
+    for _, _, _, recs in decoded:
+        for rec in recs:
+            try:
+                recalled_proj_ids.append(uuid.UUID(str(rec.get("project_id", ""))))
+            except Exception:
+                pass
 
     active_by_id: dict[str, ProjectFile] = {}
     active_by_name: dict[str, ProjectFile] = {}
@@ -61,8 +75,19 @@ async def _serialize_episodes(
             active_by_id[str(pf.id)] = pf
             active_by_name[pf.filename] = pf
 
+    active_projects: dict[str, Project] = {}
+    if recalled_proj_ids:
+        proj_res = await db.execute(
+            select(Project).where(
+                Project.id.in_(list(set(recalled_proj_ids))),
+                Project.status != "deleted",
+            )
+        )
+        for p in proj_res.scalars().all():
+            active_projects[str(p.id)] = p
+
     responses: list[EpisodeResponse] = []
-    for ep, clean_text, raw_atts in decoded:
+    for ep, clean_text, raw_atts, raw_recalled in decoded:
         synced_atts: list[ChatFileAttachment] = []
         for att in raw_atts:
             att_id = str(att.get("id", ""))
@@ -81,6 +106,22 @@ async def _serialize_episodes(
                     mime_type=pf.mime_type,
                 )
             )
+
+        synced_recalled: list[CrossProjectMatch] = []
+        for rec in raw_recalled:
+            rpid = str(rec.get("project_id", ""))
+            live_proj = active_projects.get(rpid)
+            if live_proj is None:
+                continue  # Project deleted or unavailable
+            synced_recalled.append(
+                CrossProjectMatch(
+                    project_id=live_proj.id,
+                    project_name=live_proj.name,
+                    match_sources=list(rec.get("match_sources") or []),
+                    snippet=str(rec.get("snippet", "")),
+                )
+            )
+
         responses.append(
             EpisodeResponse(
                 id=ep.id,
@@ -91,6 +132,7 @@ async def _serialize_episodes(
                 token_count=ep.token_count,
                 created_at=ep.created_at,
                 attachments=synced_atts,
+                recalled_projects=synced_recalled,
             )
         )
     return responses

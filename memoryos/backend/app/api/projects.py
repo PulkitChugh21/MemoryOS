@@ -5,7 +5,7 @@ CRUD for projects, scoped to the authenticated user.
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,12 +13,16 @@ from app.core.logging import get_logger
 from app.core.security import get_current_user_id
 from app.db.models import Project
 from app.db.session import get_db, run_readonly
+from app.memory.project_search import extract_search_terms, search_user_projects
 from app.memory.semantic import ensure_collection, delete_collection
 from app.schemas import (
     ErrorResponse,
     ProjectCreate,
     ProjectListResponse,
     ProjectResponse,
+    ProjectSearchHit,
+    ProjectSearchResponse,
+    ProjectSearchSnippet,
     ProjectUpdate,
 )
 
@@ -104,6 +108,54 @@ async def list_projects(
     return ProjectListResponse(
         projects=[ProjectResponse.model_validate(p) for p in projects],
         total=len(projects),
+    )
+
+
+@router.get("/search", response_model=ProjectSearchResponse)
+async def search_projects(
+    q: str = Query(..., min_length=1, max_length=200),
+    limit: int = Query(default=25, ge=1, le=100),
+    semantic: bool = Query(default=False),
+    user_id: str = Depends(get_current_user_id),
+):
+    """
+    Search across all active projects owned by the authenticated user by keyword
+    (project name, description, tech stack, extracted facts, chat turns, and files).
+    Defined before /{project_id} so FastAPI does not treat 'search' as a UUID.
+    """
+    clean_q = q.strip()
+    terms = extract_search_terms(clean_q, for_chat=False)
+    if not terms:
+        return ProjectSearchResponse(query=clean_q, terms=[], results=[], total=0)
+
+    raw_hits = await run_readonly(
+        lambda db: search_user_projects(
+            db=db,
+            user_id=user_id,
+            query=clean_q,
+            terms=terms,
+            limit=limit,
+            use_qdrant_files=True,
+            use_semantic_fallback=semantic,
+        )
+    )
+
+    hits = [
+        ProjectSearchHit(
+            project=ProjectResponse.model_validate(item["project"]),
+            score=item["score"],
+            match_counts=item["match_counts"],
+            matches=[ProjectSearchSnippet(**s) for s in item["matches"]],
+        )
+        for item in raw_hits
+    ]
+
+    logger.info("projects_searched", user_id=user_id, terms=terms, matches=len(hits))
+    return ProjectSearchResponse(
+        query=clean_q,
+        terms=terms,
+        results=hits,
+        total=len(hits),
     )
 
 

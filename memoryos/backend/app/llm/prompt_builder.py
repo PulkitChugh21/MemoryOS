@@ -43,9 +43,14 @@ RULE-5: BE HONEST ABOUT UNCERTAINTY
   our earlier discussion..."
 - Never fabricate memory or pretend to recall something you don't have evidence for.
 
-RULE-7: RESPECT ISOLATION
-- Only use memory from this specific project. Never reference or leak information
-  from other projects or users.
+RULE-7: RESPECT ISOLATION & TARGETED CROSS-PROJECT RECALL
+- Never access, reference, or leak information belonging to other users or accounts.
+- By default, rely only on this project's memory.
+- When "Recalled Context From Matching Account Project(s)" is explicitly provided below
+  for the user's searched topic/project, present those details accurately and cite the
+  exact source project name(s) so the user can review or continue that work.
+- Never invent or expose details about unmatched projects; if a lookup note states that a
+  search term is required or nothing matched, tell the user clearly without guessing.
 
 RULE-8: NEVER HALLUCINATE MEMORY
 - If no relevant memory exists, say so honestly. Don't invent past conversations
@@ -71,6 +76,8 @@ def build_prompt(
     project_name: str = "",
     project_context: str = "",
     structured_facts: list[dict] | None = None,
+    cross_project_sections: list[dict] | None = None,
+    cross_project_note: str | None = None,
 ) -> tuple[str, str]:
     """
     Build the full prompt for Gemini.
@@ -126,6 +133,56 @@ def build_prompt(
             )
         parts.append("---\n")
 
+    # Section 1.5: Targeted cross-project matches (strictly scoped to searched terms)
+    if cross_project_sections:
+        parts.append("## Recalled Context From Matching Account Project(s)")
+        parts.append(
+            "Only projects in this user's own account matching the searched keywords/topic are included below:\n"
+        )
+        for sec in cross_project_sections:
+            p_name = sec.get("project_name", "Unnamed Project")
+            p_type = sec.get("project_type", "")
+            p_desc = sec.get("description", "")
+            stack = sec.get("tech_stack") or []
+            parts.append(f"### Matched Project: {p_name} ({p_type})")
+            if p_desc:
+                parts.append(f"- **Description:** {p_desc}")
+            if stack:
+                parts.append(f"- **Tech Stack:** {', '.join(stack)}")
+            p_facts = sec.get("facts") or []
+            if p_facts:
+                parts.append("- **Extracted Facts:**")
+                for fact in p_facts:
+                    parts.append(
+                        f"  - [{fact.get('fact_type', '')}] {fact.get('key', '')}: {fact.get('value', '')}"
+                    )
+            p_files = sec.get("files") or []
+            if p_files:
+                file_lines = [
+                    f"{f['filename']} (v{f['version']}"
+                    + (f" — {f['diff_summary']}" if f.get("diff_summary") else "")
+                    + ")"
+                    for f in p_files
+                ]
+                parts.append(f"- **Project Files:** {'; '.join(file_lines)}")
+            f_snips = sec.get("file_snippets") or []
+            if f_snips:
+                parts.append("- **Matching File Excerpts:**")
+                for snip in f_snips:
+                    parts.append(f"  - {snip}")
+            p_eps = sec.get("episodes") or []
+            if p_eps:
+                parts.append("- **Conversation History Excerpts:**")
+                for ep in p_eps:
+                    parts.append(
+                        f"  - ({ep.get('created_at', '')}) {ep.get('role', 'user')}: {ep.get('content', '')}"
+                    )
+            parts.append("")
+        parts.append("---\n")
+    elif cross_project_note:
+        parts.append("## Cross-Project Lookup Note")
+        parts.append(f"{cross_project_note}\n---\n")
+
     # Section 2: Recent conversation history (for continuity)
     if recent_history:
         parts.append("## Recent Conversation History")
@@ -148,6 +205,7 @@ def build_prompt(
         "prompt_built",
         retrieved_chunks=len(retrieved_chunks),
         structured_facts=len(structured_facts) if structured_facts else 0,
+        cross_project_matches=len(cross_project_sections) if cross_project_sections else 0,
         history_turns=len(recent_history),
         prompt_length=len(user_prompt),
     )

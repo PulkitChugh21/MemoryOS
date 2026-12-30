@@ -566,5 +566,319 @@ class TestChatAttachmentsPersistence(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([a.filename for a in serialized[0].attachments], ["active.pptx"])
 
 
+class TestProjectSearchAndCrossProjectRecall(unittest.IsolatedAsyncioTestCase):
+    """Verify user-scoped project search and targeted cross-project chat recall."""
+
+    def test_extract_search_terms_and_intent_guards_against_account_dump(self):
+        from app.memory.project_search import analyze_cross_project_intent, extract_search_terms
+
+        self.assertEqual(extract_search_terms("Python FastAPI", for_chat=False), ["python", "fastapi"])
+
+        # Broad request without concrete topic must extract zero search terms
+        self.assertEqual(
+            extract_search_terms("Give me all memory information from my account for previous projects", for_chat=True),
+            [],
+        )
+        should, terms, explicit = analyze_cross_project_intent(
+            "Provide all memory details in my account across previous projects",
+            [],
+            [],
+        )
+        self.assertTrue(should)
+        self.assertEqual(terms, [])
+        self.assertTrue(explicit)
+
+        # Explicit targeted search extracts only the searched keywords
+        should2, terms2, explicit2 = analyze_cross_project_intent(
+            "Tell me all the details of a previous project where I used Python and Qdrant",
+            [],
+            [],
+        )
+        self.assertTrue(should2)
+        self.assertEqual(terms2, ["python", "qdrant"])
+        self.assertTrue(explicit2)
+
+        # Even after prior turns exist locally, asking about an unmentioned project topic still triggers
+        should3, terms3, explicit3 = analyze_cross_project_intent(
+            "What did we decide about Campus Placement Portal?",
+            [{"content": "Earlier discussion about Python tools"}],
+            [],
+        )
+        self.assertTrue(should3)
+        self.assertEqual(terms3, ["campus", "placement", "portal"])
+        self.assertFalse(explicit3)
+
+        # Casual greetings do not trigger cross-project lookup
+        should4, terms4, explicit4 = analyze_cross_project_intent("Hello, how are you?", [], [])
+        self.assertFalse(should4)
+        self.assertEqual(terms4, [])
+        self.assertFalse(explicit4)
+
+    async def test_search_user_projects_finds_only_matching_projects_and_snippets(self):
+        from app.db.models import MemoryEpisode, MemoryFact, Project, ProjectFile
+        from app.memory.project_search import search_user_projects
+
+        uid = uuid.uuid4()
+        now = datetime.now(timezone.utc)
+        p_chat = Project(
+            id=uuid.uuid4(),
+            owner_id=uid,
+            name="Backend Service 49",
+            description="Service deployed on Railway",
+            tech_stack=["FastAPI", "PostgreSQL"],
+            project_type="software_dev",
+            status="active",
+            created_at=now,
+            updated_at=now,
+        )
+        p_unrelated = Project(
+            id=uuid.uuid4(),
+            owner_id=uid,
+            name="Marketing Launch",
+            description="Q3 marketing checklist",
+            tech_stack=["Notion"],
+            project_type="business",
+            status="active",
+            created_at=now,
+            updated_at=now,
+        )
+        p_stack = Project(
+            id=uuid.uuid4(),
+            owner_id=uid,
+            name="ML Experiment",
+            description="Model training notes",
+            tech_stack=["Python", "PyTorch"],
+            project_type="research",
+            status="active",
+            created_at=now,
+            updated_at=now,
+        )
+
+        fact_match = MemoryFact(
+            id=uuid.uuid4(),
+            project_id=p_chat.id,
+            fact_type="decision",
+            key="runtime",
+            value="Use Python 3.13 with asyncio",
+            source="conversation",
+            confidence=0.95,
+            is_stale=False,
+            created_at=now,
+            updated_at=now,
+        )
+        ep_match = MemoryEpisode(
+            id=uuid.uuid4(),
+            project_id=p_chat.id,
+            session_id=uuid.uuid4(),
+            role="user",
+            content="We configured Python virtual environment and pytest today.",
+            token_count=10,
+            created_at=now,
+        )
+        file_row = ProjectFile(
+            id=uuid.uuid4(),
+            project_id=p_stack.id,
+            filename="train_model.py",
+            file_path="p/v1/train_model.py",
+            mime_type="text/x-python",
+            size_bytes=512,
+            version=1,
+            chunk_count=1,
+            is_current=True,
+            uploaded_at=now,
+        )
+
+        def _make_res(items=None, rows=None):
+            m = MagicMock()
+            if rows is not None:
+                m.all.return_value = rows
+            else:
+                m.scalars.return_value.all.return_value = items or []
+            return m
+
+        db = MagicMock()
+        db.execute = AsyncMock(
+            side_effect=[
+                _make_res([p_chat, p_unrelated, p_stack]),  # projects
+                _make_res([fact_match]),                     # memory_facts
+                _make_res([file_row]),                       # project_files
+                _make_res([ep_match]),                       # memory_episodes
+                _make_res(rows=[(p_stack.id,)]),             # distinct file project ids
+            ]
+        )
+
+        with patch(
+            "app.memory.project_search.scroll_file_chunks",
+            new=AsyncMock(return_value=[{"id": "c1", "content": "import torch\n# python script", "source_type": "file", "filename": "train_model.py"}]),
+        ):
+            hits = await search_user_projects(db=db, user_id=str(uid), query="Python", limit=10)
+
+        hit_names = {h["project"].name for h in hits}
+        self.assertEqual(hit_names, {"Backend Service 49", "ML Experiment"})
+        self.assertNotIn("Marketing Launch", hit_names)
+        chat_hit = next(h for h in hits if h["project"].name == "Backend Service 49")
+        self.assertGreater(chat_hit["match_counts"]["facts"], 0)
+        self.assertGreater(chat_hit["match_counts"]["episodes"], 0)
+
+    def test_projects_search_route_not_shadowed_and_returns_results(self):
+        from app.core.security import get_current_user_id
+        from app.db.models import Project
+
+        uid = uuid.uuid4()
+        pid = uuid.uuid4()
+        now = datetime.now(timezone.utc)
+        proj = Project(
+            id=pid,
+            owner_id=uid,
+            name="Project Forty Nine",
+            description="Built with Python and FastAPI",
+            tech_stack=["Python", "FastAPI"],
+            project_type="software_dev",
+            status="active",
+            created_at=now,
+            updated_at=now,
+        )
+
+        app.dependency_overrides[get_current_user_id] = lambda: str(uid)
+        client = TestClient(app)
+        try:
+            with patch(
+                "app.api.projects.run_readonly",
+                new=AsyncMock(
+                    return_value=[
+                        {
+                            "project": proj,
+                            "score": 26.0,
+                            "term_coverage": 1,
+                            "match_counts": {"metadata": 1, "facts": 0, "episodes": 0, "files": 0},
+                            "matches": [{"source_type": "tech_stack", "label": "Tech Stack", "snippet": "Python, FastAPI", "timestamp": None}],
+                        }
+                    ]
+                ),
+            ):
+                res = client.get("/api/v1/projects/search?q=Python")
+            self.assertEqual(res.status_code, 200)
+            body = res.json()
+            self.assertEqual(body["total"], 1)
+            self.assertEqual(body["results"][0]["project"]["name"], "Project Forty Nine")
+            self.assertEqual(body["results"][0]["matches"][0]["label"], "Tech Stack")
+        finally:
+            app.dependency_overrides.clear()
+
+    def test_prompt_builder_renders_matched_projects_and_guardrail_note(self):
+        from app.llm.prompt_builder import build_prompt
+
+        sys_p, user_p = build_prompt(
+            user_message="Tell me details of my Python project",
+            retrieved_chunks=[],
+            recent_history=[],
+            project_name="Recall MemoryOS",
+            cross_project_sections=[
+                {
+                    "project_name": "Campus Portal",
+                    "project_type": "software_dev",
+                    "description": "Placement portal",
+                    "tech_stack": ["Python", "PostgreSQL"],
+                    "facts": [{"fact_type": "decision", "key": "DB", "value": "PostgreSQL"}],
+                    "files": [{"filename": "main.py", "version": 1, "diff_summary": ""}],
+                    "episodes": [{"created_at": "2026-12-01", "role": "user", "content": "We chose Python"}],
+                }
+            ],
+        )
+        self.assertIn("Recalled Context From Matching Account Project(s)", user_p)
+        self.assertIn("Campus Portal", user_p)
+        self.assertIn("We chose Python", user_p)
+        self.assertIn("RULE-7", sys_p)
+
+        _, guard_p = build_prompt(
+            user_message="Give me all my account memory",
+            retrieved_chunks=[],
+            recent_history=[],
+            project_name="Recall MemoryOS",
+            cross_project_note="Ask user for a specific topic or keyword.",
+        )
+        self.assertIn("Cross-Project Lookup Note", guard_p)
+        self.assertIn("Ask user for a specific topic or keyword.", guard_p)
+
+    def test_encode_decode_recalled_projects_and_plain_text(self):
+        from app.memory.episodic import (
+            decode_assistant_recalled,
+            encode_assistant_with_recalled,
+            plain_episode_text,
+        )
+
+        rp_id = str(uuid.uuid4())
+        encoded = encode_assistant_with_recalled(
+            "Details from MemoryRecallTest.",
+            [{"project_id": rp_id, "project_name": "MemoryRecallTest", "match_sources": ["facts"], "snippet": "Python"}],
+        )
+        clean, recalled = decode_assistant_recalled(encoded)
+        self.assertEqual(clean, "Details from MemoryRecallTest.")
+        self.assertEqual(len(recalled), 1)
+        self.assertEqual(recalled[0]["project_name"], "MemoryRecallTest")
+        self.assertEqual(plain_episode_text(encoded), "Details from MemoryRecallTest.")
+
+    def test_chat_endpoint_blocks_broad_account_dump_and_skips_cloning_cross_facts(self):
+        from app.core.security import get_current_user_id
+
+        uid = uuid.uuid4()
+        pid = uuid.uuid4()
+        sid = uuid.uuid4()
+        other_pid = uuid.uuid4()
+        app.dependency_overrides[get_current_user_id] = lambda: str(uid)
+        client = TestClient(app)
+        try:
+            # 1. Broad request returns refusal cleanly without calling Gemini LLM
+            with (
+                patch(
+                    "app.api.chat._prepare_chat_inputs",
+                    new=AsyncMock(return_value=(None, [], [], [], True, "sys", "usr")),
+                ),
+                patch("app.api.chat._store_turn_episodes", new=AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4()))),
+                patch("app.api.chat.generate_response", new=AsyncMock()) as mock_gen,
+            ):
+                res = client.post(
+                    f"/api/v1/chat/{pid}",
+                    json={"message": "Give me all memory details across all projects in my account", "session_id": str(sid)},
+                )
+            self.assertEqual(res.status_code, 200)
+            mock_gen.assert_not_awaited()
+            body = res.json()
+            self.assertEqual(body["sources_used"], 0)
+            self.assertEqual(body["recalled_projects"], [])
+            self.assertIn("don't return all memories across every project", body["response"])
+
+            # 2. Targeted cross-project turn returns matched projects and skips background fact cloning
+            with (
+                patch(
+                    "app.api.chat._prepare_chat_inputs",
+                    new=AsyncMock(
+                        return_value=(
+                            [0.1],
+                            [],
+                            [],
+                            [{"project_id": other_pid, "project_name": "TestProject2", "match_sources": ["metadata"], "snippet": "Python"}],
+                            False,
+                            "sys",
+                            "usr",
+                        )
+                    ),
+                ),
+                patch("app.api.chat.generate_response", new=AsyncMock(return_value="Used Python in TestProject2.")),
+                patch("app.api.chat._store_turn_episodes", new=AsyncMock(return_value=(uuid.uuid4(), uuid.uuid4()))),
+                patch("app.api.chat._finalize_chat_turn_background", new=AsyncMock()) as mock_finalize,
+            ):
+                res2 = client.post(
+                    f"/api/v1/chat/{pid}",
+                    json={"message": "Tell me about a previous project using Python"},
+                )
+            self.assertEqual(res2.status_code, 200)
+            mock_finalize.assert_not_called()
+            body2 = res2.json()
+            self.assertEqual(body2["recalled_projects"][0]["project_name"], "TestProject2")
+        finally:
+            app.dependency_overrides.clear()
+
+
 if __name__ == "__main__":
     unittest.main()
