@@ -226,6 +226,10 @@ export default function ChatPage() {
         role: ep.role as 'user' | 'assistant',
         content: ep.content,
         attachments: ep.attachments && ep.attachments.length > 0 ? ep.attachments : undefined,
+        recalledProjects:
+          ep.recalled_projects && ep.recalled_projects.length > 0
+            ? ep.recalled_projects
+            : undefined,
         timestamp: ep.created_at,
       }));
       setSessionId(targetSessionId);
@@ -447,7 +451,7 @@ export default function ChatPage() {
                     Start a Conversation
                   </h2>
                   <p style={{ fontSize: '15px', lineHeight: '24px', color: 'var(--color-text-muted)', margin: '0 0 24px' }}>
-                    Ask anything about your project. MemoryOS will remember everything across sessions — no need to re-explain.
+                    Ask anything about your project or search details of an earlier project by keyword or topic. MemoryOS keeps context scoped to what you ask for.
                   </p>
                   {project?.tech_stack && project.tech_stack.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center' }}>
@@ -567,12 +571,43 @@ export default function ChatPage() {
                         </div>
                       )}
 
-                      {/* Memory sources */}
-                      {msg.role === 'assistant' && msg.sourcesUsed !== undefined && msg.sourcesUsed > 0 && (
-                        <div style={{ display: 'flex', alignItems: 'center', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(108, 182, 255, 0.18)' }}>
-                          <span style={{ fontSize: '12px', color: 'var(--color-text-muted)', fontWeight: 500 }}>
-                            {msg.sourcesUsed} memory source{msg.sourcesUsed > 1 ? 's' : ''} recalled
-                          </span>
+                      {/* Memory sources & matched project jump links */}
+                      {msg.role === 'assistant' && ((msg.sourcesUsed !== undefined && msg.sourcesUsed > 0) || (msg.recalledProjects && msg.recalledProjects.length > 0)) && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(108, 182, 255, 0.18)' }}>
+                          {msg.sourcesUsed !== undefined && msg.sourcesUsed > 0 && (
+                            <span style={{ fontSize: '12px', color: 'var(--color-text-muted)', fontWeight: 500 }}>
+                              {msg.sourcesUsed} memory source{msg.sourcesUsed > 1 ? 's' : ''} recalled
+                            </span>
+                          )}
+                          {msg.recalledProjects && msg.recalledProjects.length > 0 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                              <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Matched project:</span>
+                              {msg.recalledProjects.map((rp) => (
+                                <button
+                                  key={rp.project_id}
+                                  type="button"
+                                  onClick={() => {
+                                    void queryClient.prefetchQuery({
+                                      queryKey: ['workspace', rp.project_id],
+                                      queryFn: async () => (await memoryApi.overview(rp.project_id)).data,
+                                    });
+                                    navigate(`/chat/${rp.project_id}`);
+                                  }}
+                                  className="btn-ghost"
+                                  style={{
+                                    padding: '4px 10px',
+                                    fontSize: '11px',
+                                    borderRadius: '8px',
+                                    color: 'var(--color-recall-bright)',
+                                    borderColor: 'rgba(108, 182, 255, 0.35)',
+                                  }}
+                                  title={rp.snippet || `Open ${rp.project_name}`}
+                                >
+                                  Open {rp.project_name} →
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
 

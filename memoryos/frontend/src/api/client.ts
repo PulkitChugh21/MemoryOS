@@ -56,8 +56,48 @@ export const authApi = {
 };
 
 // --- Projects API ---
+export interface ProjectSearchSnippet {
+  source_type: string;
+  label: string;
+  snippet: string;
+  timestamp?: string | null;
+}
+
+export interface ProjectSearchHit {
+  project: {
+    id: string;
+    owner_id: string;
+    name: string;
+    description: string;
+    tech_stack: string[];
+    project_type: string;
+    status: string;
+    created_at: string;
+    updated_at: string;
+  };
+  score: number;
+  match_counts: Record<string, number>;
+  matches: ProjectSearchSnippet[];
+}
+
+export interface ProjectSearchResponse {
+  query: string;
+  terms: string[];
+  results: ProjectSearchHit[];
+  total: number;
+}
+
+export interface CrossProjectMatch {
+  project_id: string;
+  project_name: string;
+  match_sources: string[];
+  snippet: string;
+}
+
 export const projectsApi = {
   list: () => api.get('/projects'),
+  search: (q: string, params?: { limit?: number; semantic?: boolean }) =>
+    api.get('/projects/search', { params: { q, ...params } }),
   get: (id: string) => api.get(`/projects/${id}`),
   create: (data: { name: string; description?: string; tech_stack?: string[]; project_type?: string }) =>
     api.post('/projects', data),

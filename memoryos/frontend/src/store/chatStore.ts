@@ -4,13 +4,14 @@
  */
 
 import { create } from 'zustand';
-import { chatApi, type ChatFileAttachment } from '../api/client';
+import { chatApi, type ChatFileAttachment, type CrossProjectMatch } from '../api/client';
 
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   attachments?: ChatFileAttachment[];
+  recalledProjects?: CrossProjectMatch[];
   sourcesUsed?: number;
   timestamp: string;
   isStreaming?: boolean;
@@ -133,6 +134,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         role: 'assistant',
         content: data.response,
         sourcesUsed: data.sources_used,
+        recalledProjects:
+          data.recalled_projects && data.recalled_projects.length > 0
+            ? data.recalled_projects
+            : undefined,
         timestamp: new Date().toISOString(),
       };
 

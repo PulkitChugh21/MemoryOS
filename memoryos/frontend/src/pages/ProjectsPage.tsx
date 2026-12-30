@@ -8,7 +8,7 @@ import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../store/authStore';
-import { projectsApi, authApi, memoryApi } from '../api/client';
+import { projectsApi, authApi, memoryApi, type ProjectSearchHit, type ProjectSearchResponse } from '../api/client';
 
 interface Project {
   id: string;
@@ -23,6 +23,8 @@ interface Project {
 
 export default function ProjectsPage() {
   const [showCreate, setShowCreate] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newType, setNewType] = useState('software_dev');
@@ -51,6 +53,29 @@ export default function ProjectsPage() {
       return data.projects || [];
     },
   });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const isSearchMode = debouncedSearch.length > 0;
+
+  const { data: searchResult, isFetching: isSearching } = useQuery<ProjectSearchResponse>({
+    queryKey: ['projects-search', debouncedSearch],
+    queryFn: async () => {
+      const { data } = await projectsApi.search(debouncedSearch, { limit: 50, semantic: true });
+      return data;
+    },
+    enabled: isSearchMode,
+  });
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setDebouncedSearch(searchInput.trim());
+  };
 
   useEffect(() => {
     if (user) { setProfileName(user.name); setProfileEmail(user.email); }
@@ -211,11 +236,15 @@ export default function ProjectsPage() {
 
       <main className="page-container">
         {/* Title Row */}
-        <div className="page-title-row">
+        <div className="page-title-row" style={{ marginBottom: '20px' }}>
           <div>
             <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '32px', fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 6px 0' }}>Projects</h1>
             <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', margin: 0 }}>
-              {projects.length} workspace{projects.length !== 1 ? 's' : ''} with persistent AI memory
+              {isSearchMode
+                ? isSearching
+                  ? `Searching across ${projects.length} project${projects.length !== 1 ? 's' : ''} for "${debouncedSearch}"...`
+                  : `Found ${searchResult?.total ?? 0} matching project${(searchResult?.total ?? 0) !== 1 ? 's' : ''} for "${debouncedSearch}"`
+                : `${projects.length} workspace${projects.length !== 1 ? 's' : ''} with persistent AI memory`}
             </p>
           </div>
           <button id="create-project-button" onClick={() => { setModalError(''); setShowCreate(true); }} className="btn-primary" style={{ padding: '12px 24px', fontSize: '15px', flexShrink: 0 }}>
@@ -223,11 +252,82 @@ export default function ProjectsPage() {
           </button>
         </div>
 
+        {/* Search Projects Bar */}
+        <form
+          onSubmit={handleSearchSubmit}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            flexWrap: 'wrap',
+            marginBottom: '26px',
+            padding: '8px 10px 8px 16px',
+            borderRadius: '14px',
+            background: 'var(--color-surface)',
+            border: '1px solid rgba(108, 182, 255, 0.22)',
+          }}
+        >
+          <span style={{ fontSize: '16px', opacity: 0.85, flexShrink: 0 }}>🔍</span>
+          <input
+            id="project-search-input"
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search across all projects by keyword, tech stack (e.g. Python), chat, fact, or file..."
+            aria-label="Search projects"
+            style={{
+              flex: 1,
+              minWidth: '200px',
+              background: 'transparent',
+              border: 'none',
+              outline: 'none',
+              color: 'var(--color-text-primary)',
+              fontSize: '14px',
+              fontFamily: 'var(--font-body)',
+              padding: '6px 0',
+            }}
+          />
+          {searchInput && (
+            <button
+              id="project-search-clear"
+              type="button"
+              onClick={() => { setSearchInput(''); setDebouncedSearch(''); }}
+              className="btn-ghost"
+              style={{ padding: '7px 12px', fontSize: '12px', flexShrink: 0 }}
+            >
+              Clear
+            </button>
+          )}
+          <button
+            id="project-search-submit"
+            type="submit"
+            className="btn-primary"
+            style={{ padding: '8px 18px', fontSize: '13px', borderRadius: '10px', flexShrink: 0 }}
+          >
+            Search
+          </button>
+        </form>
+
         {/* Project Grid */}
-        {isLoading ? (
+        {isLoading || (isSearchMode && isSearching && !searchResult) ? (
           <div style={{ textAlign: 'center', padding: '80px 0' }}>
             <div className="loading-dots"><span /><span /><span /></div>
-            <p style={{ marginTop: '16px', color: 'var(--color-text-muted)', fontSize: '14px' }}>Loading projects...</p>
+            <p style={{ marginTop: '16px', color: 'var(--color-text-muted)', fontSize: '14px' }}>
+              {isSearchMode ? 'Searching across your project memories...' : 'Loading projects...'}
+            </p>
+          </div>
+        ) : isSearchMode && (searchResult?.results?.length ?? 0) === 0 ? (
+          <div style={{ textAlign: 'center', padding: '56px 20px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.16)', borderRadius: '20px' }}>
+            <div style={{ fontSize: '42px', marginBottom: '12px' }}>🔎</div>
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 8px' }}>
+              No projects matched "{debouncedSearch}"
+            </p>
+            <p style={{ fontSize: '14px', color: 'var(--color-text-muted)', margin: '0 0 22px' }}>
+              Try another technology, topic keyword, extracted fact, or filename.
+            </p>
+            <button onClick={() => { setSearchInput(''); setDebouncedSearch(''); }} className="btn-ghost" style={{ padding: '10px 22px', fontSize: '14px' }}>
+              Show All Projects
+            </button>
           </div>
         ) : projects.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--color-surface)', border: '1px solid rgba(108, 182, 255, 0.16)', borderRadius: '20px' }}>
@@ -238,7 +338,10 @@ export default function ProjectsPage() {
           </div>
         ) : (
           <div className="projects-grid">
-            {projects.map((project, i) => (
+            {(isSearchMode
+              ? (searchResult?.results || []).map((hit: ProjectSearchHit) => ({ project: hit.project, hit }))
+              : projects.map((project) => ({ project, hit: null as ProjectSearchHit | null }))
+            ).map(({ project, hit }, i) => (
               <div
                 key={project.id}
                 className="card"
@@ -276,9 +379,26 @@ export default function ProjectsPage() {
                 )}
 
                 {project.tech_stack?.length > 0 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '14px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
                     {project.tech_stack.slice(0, 4).map((tech) => (
                       <span key={tech} className="tech-tag">{tech}</span>
+                    ))}
+                  </div>
+                )}
+
+                {hit && (
+                  <div style={{ marginBottom: '12px', padding: '10px 12px', borderRadius: '10px', background: 'rgba(14, 30, 72, 0.56)', border: '1px solid rgba(108, 182, 255, 0.2)' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: hit.matches.length > 0 ? '8px' : 0 }}>
+                      {hit.match_counts.metadata > 0 && <span className="badge badge--recall">Metadata ({hit.match_counts.metadata})</span>}
+                      {hit.match_counts.facts > 0 && <span className="badge badge--recall">Facts ({hit.match_counts.facts})</span>}
+                      {hit.match_counts.episodes > 0 && <span className="badge badge--purple">Chats ({hit.match_counts.episodes})</span>}
+                      {hit.match_counts.files > 0 && <span className="badge badge--purple">Files ({hit.match_counts.files})</span>}
+                    </div>
+                    {hit.matches.slice(0, 2).map((m, idx) => (
+                      <div key={idx} style={{ fontSize: '12px', lineHeight: '17px', color: 'var(--color-text-primary)', marginTop: idx > 0 ? '5px' : 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                        <span style={{ color: 'var(--color-recall)', fontWeight: 600 }}>{m.label}: </span>
+                        <span style={{ color: 'var(--color-text-muted)' }}>{m.snippet}</span>
+                      </div>
                     ))}
                   </div>
                 )}
