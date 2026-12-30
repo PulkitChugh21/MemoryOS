@@ -14,7 +14,7 @@ MemoryOS is composed of 8 layers. Data flows from interfaces through ingestion, 
 | 3. Ingestion Pipeline | Parse, chunk, batch-embed, version & diff | `pypdf`, `python-docx`, `python-pptx`, `tiktoken`, Gemini | Live |
 | 4. Memory Store | 3-tier persistent memory + versioned file storage | Supabase PostgreSQL (`QueuePool`), Supabase Storage, Qdrant | Live |
 | 5. Self-Healing Engine | Conflict resolution, staleness, consolidation, gaps | Celery, Upstash Redis, LLM judge, TTL sweeps | **Next (Phase 3)** |
-| 6. Retrieval Layer | Hybrid search, RRF fusion, re-rank, context assembly | Qdrant semantic + `rank-bm25` + RRF (`k=60`) | Live |
+| 6. Retrieval Layer | Hybrid search, RRF fusion, re-rank, context assembly, scoped project search | Qdrant semantic + `rank-bm25` + RRF (`k=60`) + `project_search.py` | Live |
 | 7. LLM Orchestration | Prompt building, fallback chain, fact extraction | `gemini-3.5-flash-lite` + `gemini-flash-lite-latest` | Live |
 | 8. Infrastructure | Managed cloud hosting | Railway (backend), Vercel (frontend) | Live |
 
@@ -140,7 +140,7 @@ MemoryOS_Project/
     │   │   ├── db/                    # models.py, session.py (write + readonly pools)
     │   │   ├── llm/                   # gemini_client.py, prompt_builder.py, embeddings.py, fact_extractor.py
     │   │   ├── memory/
-    │   │   │   ├── episodic.py, semantic.py, structured.py, bm25_search.py, retrieval.py, file_processor.py
+    │   │   │   ├── episodic.py, semantic.py, structured.py, bm25_search.py, retrieval.py, project_search.py, file_processor.py
     │   │   │   └── self_healing/      # [Phase 3] conflict_resolver.py, staleness_detector.py, consolidator.py, gap_detector.py
     │   │   └── schemas/__init__.py
     │   ├── alembic/                   # Migrations (b3e7f2a1c504 live on Supabase)

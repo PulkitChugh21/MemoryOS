@@ -5,7 +5,7 @@ meaningful unit of work: what got finished, what's in progress right now,
 and what's next. Keep it honest — this is exactly the discipline MemoryOS
 itself is meant to enforce for its users, so it should not go stale.*
 
-**Last updated:** 2026-12-08
+**Last updated:** 2026-12-30
 
 ---
 
@@ -140,6 +140,11 @@ itself is meant to enforce for its users, so it should not go stale.*
   - [x] Full UI & responsive redesign: applied bioluminescent jellyfish palette (`#020916` / `#07122b` / `#0e1e48`, `#53457d` → `#2e3e91` → `#0d68b9` blends, `#6cb6ff` & `#d6b8e0` accents, `#f5f7ff` crisp text), plain radial background (no grid overlay or glowing `.pulse` dots), compact two-column viewport-clamped `Profile Settings` modal, adaptive desktop/tablet/mobile layouts + `100dvh` chat shell + slide-over Memory drawer, and single-screen mobile auth screens (`MemoryOS` brand + tagline only)
   - [x] `.gitignore` audit — all secrets protected, real `tests/` suite unignored
   - [x] Documentation synced (`README.md`, `memoryos/frontend/README.md`, `Architecture.md`, `Design.md`, `Phases.md`, `Memory.md`)
+  - [x] **Cross-Project Search & Targeted Chat Recall (Dec 2026):**
+    - Added `app/memory/project_search.py` and `GET /api/v1/projects/search?q=...` searching authenticated user projects across name, description, `tech_stack`, `memory_facts`, `memory_episodes`, `project_files`, and Qdrant file chunks
+    - Added targeted cross-project recall in `api/chat.py` + `llm/prompt_builder.py` (`RULE-7` scoped lookup with stop-word/guardrail preventing broad account memory dumps, skipping foreign-fact cloning into local memory, and persisting `[[MEMORYOS_RECALLED:...]]` jump chips across session reloads) and clickable `Open <project> →` chips in `ChatPage.tsx`
+    - Added Search Projects bar with match badges & snippet previews in `ProjectsPage.tsx`
+    - Added automated unit/API tests in `tests/test_core_and_phase2.py` (29/29 passing) and verified `npm run build` + `npm run lint`
 
 ## 🔨 Currently Being Worked On
 
