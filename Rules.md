@@ -23,6 +23,7 @@ cost model or the free-tier limits documented in `Architecture.md`.
 | Frontend framework | React 18 + Vite | Next.js, Angular, Vue (unless project owner revisits) |
 | Styling | Tailwind CSS | Styled-components, plain CSS, Bootstrap |
 | Frontend state | Zustand + TanStack Query | Redux, Context-API-as-global-store |
+| Transactional Email *(Phase 3)* | Resend REST API (via `httpx`) | Paid SMTP SaaS or unnecessary extra email SDKs |
 | Deployment | Railway (backend) + Vercel (frontend) | AWS/GCP/Azure from-scratch setups, unless cost-justified later |
 
 ## 2. Hard Boundaries — Never Do These

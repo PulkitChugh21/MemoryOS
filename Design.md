@@ -60,3 +60,7 @@ MemoryOS uses a deep abyssal ocean aesthetic drawn from bioluminescent marine vi
 ## 6. Upcoming UI Work (Phase 3)
 
 - **Memory Health Dashboard & Badges:** Coverage score gauge, memory freshness meter, conflict count summary, and clean conflict side-by-side resolution cards (using the existing `#6cb6ff` / `#d6b8e0` / `#ebd0a7` / `#f8a5b8` tokens without introducing glowing dots).
+- **Reusable Context-Aware Feedback Modal (`FeedbackModal`):** Single modal component styled with `.modal-overlay` / `.modal-card` viewport clamping and subtle contextual page/project indicator:
+  - `LoginPage`: unobtrusive `Contact / Feedback` link in `.auth-card` footer preserving single-screen mobile layout (`source_page = LoginPage`, unauthenticated allowed, no project context)
+  - `ProjectsPage`: `Share Feedback` trigger (`source_page = ProjectsPage`, optional project selector allowing project-specific or general submissions)
+  - Workspace Header (`ChatPage`, `FilesPage`, `TimelinePage`): compact `.btn-ghost` `Feedback` trigger using `.hide-on-xs` responsiveness (`source_page` auto-set, active `project_id` + `project_name` auto-attached, no project selector rendered)

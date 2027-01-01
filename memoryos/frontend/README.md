@@ -17,12 +17,14 @@ Responsive React web client for **MemoryOS**, the persistent AI workspace.
 
 | Page | Route | Features |
 |---|---|---|
-| Login | `/login` | Compact split/stacked hero (**MemoryOS** brand + tagline), single-screen fit on phones, validated email/password sign-in |
-| Register | `/register` | Matching compact hero, name/email/password validation, single-screen mobile layout |
-| Projects | `/projects` | Adaptive card grid (`minmax(min(100%, 280px), 1fr)`), create/rename/delete project modals, profile menu + 2-column viewport-clamped **Profile Settings** modal |
-| Chat | `/chat/:projectId` | `100dvh` layout, inline multi-file attachments (with direct **Download** & **Remove** buttons), drag-and-drop composer, cycling thinking indicator, markdown answers, desktop sidebar + tablet/mobile **🧠 Memory** slide-over drawer |
-| Files | `/files/:projectId` | Drag-and-drop `.pdf`, `.docx`, `.pptx`, code, and text upload, supported-formats drawer, wrapping mobile rows, **Version History** modal + AI diffs + download/delete |
-| Timeline | `/timeline/:projectId` | Filterable chronological event timeline across conversations, file uploads/updates, and extracted facts |
+| Login | `/login` | Compact split/stacked hero (**MemoryOS** brand + tagline), single-screen fit on phones, validated email/password sign-in, `Contact / Feedback` modal |
+| Register | `/register` | Matching compact hero, name/email/password validation, single-screen mobile layout, bottom-left `"Need help with something? ↗"` link to `/feedback` |
+| Feedback Center | `/feedback` | Dedicated Feedback & Support portal sharing `FeedbackFormContent`, contextual tracking (`source_page`), and personal ticket history when signed in |
+| Projects | `/projects` | Adaptive card grid (`minmax(min(100%, 280px), 1fr)`), keyword search bar, create/rename/delete modals, profile dropdown with **Profile Settings**, **💬 Feedback / Help**, & **Sign Out** |
+| Chat | `/chat/:projectId` | `100dvh` layout, inline multi-file attachments, cross-project recall links, proactive knowledge-gap hints, header **Health** & **Feedback** controls, slide-over **🧠 Memory** drawer |
+| Files | `/files/:projectId` | Drag-and-drop `.pdf`, `.docx`, `.pptx`, code, and text upload, supported-formats drawer, wrapping mobile rows, **Version History** modal + AI diffs + download/delete, header **Health** & **Feedback** controls |
+| Timeline | `/timeline/:projectId` | Filterable chronological event timeline across conversations, file uploads/updates, and extracted facts, header **Health** & **Feedback** controls |
+| Memory Health | `/health/:projectId` | Phase 3 Self-Healing dashboard: health/coverage/freshness scores, unresolved conflict resolver, knowledge gaps, stale fact restoration, and on-demand scan trigger |
 
 ## Design System
 
@@ -38,11 +40,12 @@ frontend/
 ├── public/
 │   └── favicon.svg        # Jellyfish-gradient SVG emblem
 ├── src/
-│   ├── api/client.ts      # Axios instance + auth/projects/chat/files/memory API clients
+│   ├── api/client.ts      # Axios instance + auth/projects/chat/files/memory/feedback API clients
+│   ├── components/        # FeedbackFormContent.tsx, FeedbackModal.tsx
 │   ├── lib/
 │   │   ├── fileUtils.ts   # Shared file icon, size, and date formatters
 │   │   └── queryClient.ts # Shared TanStack Query defaults
-│   ├── pages/             # LoginPage, RegisterPage, ProjectsPage, ChatPage, FilesPage, TimelinePage
+│   ├── pages/             # LoginPage, RegisterPage, FeedbackPage, ProjectsPage, ChatPage, FilesPage, TimelinePage, HealthPage
 │   ├── store/             # authStore.ts, chatStore.ts
 │   ├── App.tsx            # Router + protected routes
 │   ├── index.css          # Theme variables, components, responsive rules
@@ -74,5 +77,4 @@ VITE_API_URL=https://memoryos-production-cf09.up.railway.app
 
 ## What's Next (Frontend Roadmap)
 
-- **Phase 3 UI — Memory Health & Self-Healing:** Conflict review/resolution modal & badges, staleness warnings (`is_stale` + TTL details), Memory Health Dashboard view (coverage score, freshness %, conflict count, consolidation controls), and proactive knowledge-gap prompts inside chat.
-- **Phase 4–5 UI:** Organization switcher, RBAC team member settings, and external integration status views (GitHub / Jira / Notion).
+- **Phase 4–5 UI:** Organization switcher, RBAC team member settings, **Admin Feedback Dashboard**, and external integration status views (GitHub / Jira / Notion).

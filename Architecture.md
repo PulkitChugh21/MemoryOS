@@ -13,7 +13,7 @@ MemoryOS is composed of 8 layers. Data flows from interfaces through ingestion, 
 | 2. API Gateway & Auth | Security, routing, per-user isolation | FastAPI, JWT (`python-jose` + `bcrypt`), CORS | Live |
 | 3. Ingestion Pipeline | Parse, chunk, batch-embed, version & diff | `pypdf`, `python-docx`, `python-pptx`, `tiktoken`, Gemini | Live |
 | 4. Memory Store | 3-tier persistent memory + versioned file storage | Supabase PostgreSQL (`QueuePool`), Supabase Storage, Qdrant | Live |
-| 5. Self-Healing Engine | Conflict resolution, staleness, consolidation, gaps | Celery, Upstash Redis, LLM judge, TTL sweeps | **Next (Phase 3)** |
+| 5. Self-Healing Engine | Conflict resolution, staleness, consolidation, gaps, health | Celery, Upstash Redis, LLM judge, TTL sweeps | Built (Phase 3) |
 | 6. Retrieval Layer | Hybrid search, RRF fusion, re-rank, context assembly, scoped project search | Qdrant semantic + `rank-bm25` + RRF (`k=60`) + `project_search.py` | Live |
 | 7. LLM Orchestration | Prompt building, fallback chain, fact extraction | `gemini-3.5-flash-lite` + `gemini-flash-lite-latest` | Live |
 | 8. Infrastructure | Managed cloud hosting | Railway (backend), Vercel (frontend) | Live |
@@ -65,7 +65,7 @@ Parallel Ingestion:
    - Insert `ProjectFile` row; if uploaded from chat, also store inline attachment ref on `MemoryEpisode`
 ```
 
-### 2.3 Self-Healing Background Loop *(Planned — Next: Phase 3)*
+### 2.3 Self-Healing Background Loop *(Implemented — Phase 3)*
 ```
 Scheduled & Event-Driven Celery Worker (`app/worker.py` + Upstash Redis):
   - Staleness sweep: flag `memory_facts` past domain TTL (`code` 7d, `decisions` 30d, `goals` 90d)
@@ -97,7 +97,7 @@ Entity relationships across memory tiers (Neo4j or PostgreSQL graph extension).
 - **`google-generativeai` (`0.8.5`)** — `gemini-3.5-flash-lite` + `gemini-flash-lite-latest` fallback, `gemini-embedding-001` embeddings
 - **Parsers & Search:** `rank-bm25`, `pypdf`, `python-docx`, `python-pptx`, `tiktoken`
 - **Auth & Ops:** `python-jose[cryptography]`, `passlib[bcrypt]`, `bcrypt`, `email-validator` (MX/DNS checks), `structlog`, `supabase` Storage client
-- **Phase 3 Planned:** `celery` + `upstash-redis` background worker
+- **Phase 3 Worker:** `celery` (`5.4.0`) + `redis` (`5.2.1`) + `upstash-redis` (`app/worker.py`) + Resend REST via `httpx`
 
 ### Frontend
 - **React 19 + TypeScript 6 + Vite 8** — responsive SPA
@@ -121,7 +121,8 @@ Entity relationships across memory tiers (Neo4j or PostgreSQL graph extension).
 - `memory_episodes` — id, project_id, session_id, role, content, summary, attachments (JSON), embedding_id, confidence, created_at
 - `memory_facts` — id, project_id, fact_type, key, value, source, confidence, is_stale, ttl_days, timestamps *(implemented Phase 2)*
 - `project_files` — id, project_id, filename, size_bytes, mime_type, storage_path, version, diff_summary, chunk_count, uploaded_at *(implemented Phase 2)*
-- `memory_conflicts` — conflict_type, fact_a_id, fact_b_id, resolution, status *(planned Phase 3)*
+- `memory_conflicts` — conflict_type, fact_a_id, fact_b_id, resolution, status, detected_at, resolved_at *(implemented Phase 3)*
+- `feedback` — id, user_id (nullable, `SET NULL`), email, feedback_type, subject, description, source_page, project_id (nullable, `SET NULL`), project_name, status (`New`/`In Progress`/`Resolved`), notification_status (`Pending`/`Sent`/`Failed`), created_at *(implemented Phase 3, RLS enabled on Supabase)*
 
 Qdrant collection per project: `project_{project_id}_memories`, **`3072-dim`** vectors (`gemini-embedding-001`), cosine distance.
 
@@ -134,27 +135,30 @@ MemoryOS_Project/
     ├── backend/
     │   ├── app/
     │   │   ├── main.py                # FastAPI entrypoint, CORS, global error handler
-    │   │   ├── worker.py              # [Phase 3] Celery worker entrypoint
-    │   │   ├── api/                   # auth.py, projects.py, chat.py, files.py, memory.py, health.py
+    │   │   ├── worker.py              # Phase 3 Celery + Beat worker entrypoint
+    │   │   ├── api/                   # auth.py, projects.py, chat.py, files.py, memory.py, health.py, feedback.py
     │   │   ├── core/                  # config.py, security.py, logging.py
     │   │   ├── db/                    # models.py, session.py (write + readonly pools)
     │   │   ├── llm/                   # gemini_client.py, prompt_builder.py, embeddings.py, fact_extractor.py
     │   │   ├── memory/
     │   │   │   ├── episodic.py, semantic.py, structured.py, bm25_search.py, retrieval.py, project_search.py, file_processor.py
-    │   │   │   └── self_healing/      # [Phase 3] conflict_resolver.py, staleness_detector.py, consolidator.py, gap_detector.py
+    │   │   │   └── self_healing/      # conflict_resolver.py, staleness_detector.py, consolidator.py, gap_detector.py, health_service.py
+    │   │   ├── services/              # feedback_email.py (Resend via httpx), rate_limit.py (Upstash Redis/fallback)
     │   │   └── schemas/__init__.py
-    │   ├── alembic/                   # Migrations (b3e7f2a1c504 live on Supabase)
+    │   ├── alembic/                   # Migrations (c4f8a3d2e615 live on Supabase)
     │   ├── tests/                     # test_core_and_phase2.py
     │   └── requirements.txt
     ├── frontend/
     │   ├── public/favicon.svg
     │   ├── src/
     │   │   ├── main.tsx, App.tsx, index.css
-    │   │   ├── api/client.ts          # Axios client + API wrappers
+    │   │   ├── api/client.ts          # Axios client + API modules
+    │   │   ├── components/            # FeedbackFormContent.tsx, FeedbackModal.tsx
     │   │   ├── lib/                   # queryClient.ts, fileUtils.ts
-    │   │   ├── pages/                 # LoginPage, RegisterPage, ProjectsPage, ChatPage, FilesPage, TimelinePage
+    │   │   ├── pages/                 # LoginPage, RegisterPage, ProjectsPage, ChatPage, FilesPage, TimelinePage, HealthPage, FeedbackPage
     │   │   └── store/                 # authStore.ts, chatStore.ts
     │   ├── README.md, index.html, package.json, vercel.json
+    ├── docs/                          # Feedback_system.md, Feedback_Email_and_Supabase_Setup.md
     ├── vscode-extension/              # [Phase 2.5] Deferred editor extension
     └── cli/                           # [Phase 2.5] Deferred CLI (`memoryos ask / push / status`)
 ```
@@ -173,3 +177,6 @@ MemoryOS_Project/
 | `UPSTASH_REDIS_REST_TOKEN` | Upstash Console → REST API → Token *(Phase 3 worker / caching)* |
 | `JWT_SECRET_KEY` | Generated 32-byte hex secret |
 | `CORS_ORIGINS` | Vercel production domain (comma-separated) |
+| `RESEND_API_KEY` | Resend API key for Phase 3 feedback alert emails *(free tier via `httpx`)* |
+| `FEEDBACK_FROM_EMAIL` | Verified Resend sender email *(Phase 3)* |
+| `FEEDBACK_TO_EMAIL` | Project owner recipient address for feedback alerts *(Phase 3)* |

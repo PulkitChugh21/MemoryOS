@@ -42,22 +42,33 @@ chat + memory endpoints · Master System Prompt with RULE-1, 2, 4, 5, 7, 8 activ
 
 ---
 
-## Phase 3 — Self-Healing Memory (Weeks 13–18) 🔜 NEXT UP
+## Phase 3 — Self-Healing Memory & Feedback MVP (Weeks 13–18) ✅ COMPLETE (Built & Verified Locally)
 
-**Goal:** Memory stays accurate automatically — no manual cleanup needed.
+**Goal:** Memory stays accurate automatically — no manual cleanup needed — while capturing real user feedback and bug reports directly from the app.
 
-- Celery worker infrastructure on Railway (`app/worker.py` + Upstash Redis)
-- Conflict resolver (`conflict_resolver.py`) — `memory_conflicts` table + LLM judge detects and flags contradicting `memory_facts`
-- Staleness TTL scoring (`staleness_detector.py`) — domain-aware decay sweeps (code 7d, decisions 30d, goals 90d)
-- Memory consolidator (`consolidator.py`) — compresses old conversation episodes (`> 30 days`) into summaries cleanly
-- Knowledge gap detector (`gap_detector.py`) — prompts users cleanly when retrieval confidence is low
-- Memory health dashboard UI — coverage score, freshness percentage, unresolved conflict count, and resolution workflows
+### Core Self-Healing Memory
+- ✅ Celery worker infrastructure (`app/worker.py` + `celery==5.4.0` + `redis==5.2.1` + Upstash Redis REST cooldown)
+- ✅ Conflict resolver (`conflict_resolver.py`) — `memory_conflicts` table + deterministic/LLM judge detects and resolves contradicting `memory_facts` (`keep_a`, `keep_b`, `update`, `dismiss`)
+- ✅ Staleness TTL scoring (`staleness_detector.py`) — domain-aware decay sweeps (code 7d, open questions 14d, decisions 30d, goals/preferences 90d, milestones 180d) + fact restore endpoint
+- ✅ Memory consolidator (`consolidator.py`) — compresses old conversation episodes (`> 30 days`) into summaries (`is_compressed = true`) with offline fallback
+- ✅ Knowledge gap detector (`gap_detector.py`) — proactive gaps + low-confidence `knowledge_gap_hint` on chat responses
+- ✅ Memory Health Dashboard UI (`HealthPage.tsx` at `/health/:projectId`) — health score, coverage score, freshness percentage, unresolved conflict resolution cards, stale fact restoration, and on-demand self-healing scan
 
-**Will Ship:** `memory_conflicts` table · conflict + self-healing health endpoints · RULE-3 (self-healing) active end-to-end.
+### Feedback & Issue Reporting System (MVP — Option B Context-Aware Capture)
+- ✅ `feedback` PostgreSQL table via Alembic migration `c4f8a3d2e615` (`ON DELETE SET NULL` on nullable `user_id`/`project_id`, `project_name` snapshot, `status`, `notification_status`) + Supabase RLS enabled blocking unauthorized PostgREST access
+- ✅ `POST /api/v1/feedback` + `GET /api/v1/feedback/mine` (`app/api/feedback.py`) — Pydantic validation, optional JWT auth (`get_optional_current_user_id`), strict backend project-ownership verification, honeypot + Upstash Redis / fallback IP rate limiting + dedup guard, and Resend email alerts to `support.memoryos@gmail.com` via `httpx` preserving DB records on failure
+- ✅ Single reusable context-aware frontend components (`FeedbackFormContent`, `FeedbackModal`, `FeedbackPage` at `/feedback`) across every entry point:
+  - **LoginPage:** `Contact / Feedback` link in auth footer (`source_page = LoginPage`, unauthenticated allowed, no project context)
+  - **RegisterPage:** bottom-left `"Need help with something? ↗"` link redirecting to `/feedback?source=RegisterPage`
+  - **ProjectsPage:** `💬 Feedback / Help` option inside user dropdown menu (`source_page = ProjectsPage`, optional project selector)
+  - **Project Workspace (`ChatPage`, `FilesPage`, `TimelinePage`, `HealthPage`):** compact header `Feedback` button (`source_page` & active `project_id`/`project_name` auto-attached, no project selector rendered)
+- ✅ Automated verification (`37/37` backend tests passing, Vite build + `oxlint` passing, and Chrome E2E QA verified)
+
+**Shipped (Local + Supabase `c4f8a3d2e615`):** `memory_conflicts` + `feedback` tables · `/memory/{id}/health`, `/self-heal`, `/conflicts/*`, `/facts/*/restore`, `/feedback*` endpoints · `HealthPage` + context-aware `FeedbackModal` / `FeedbackPage`.
 
 ---
 
-## Phase 4 — Enterprise Scale (Weeks 19–26)
+## Phase 4 — Enterprise Scale (Weeks 19–26) 🔜 NEXT UP
 
 **Goal:** Production-ready multi-org platform with full RBAC and public API.
 
@@ -67,8 +78,9 @@ chat + memory endpoints · Master System Prompt with RULE-1, 2, 4, 5, 7, 8 activ
 - Public REST API — versioned, documented, rate-limited
 - Python, JavaScript, and Go SDKs
 - Self-hosted Helm chart — full Kubernetes deployment package
+- **Admin Feedback Dashboard & Beta Validation:** admin-only RBAC-guarded feedback review dashboard + backend endpoints (search by feedback ID/subject/email, filter by type/date/source page/project/status, full detail view, status transitions `New` / `In Progress` / `Resolved`), RLS admin policies, security/authorization testing, and controlled external beta testing prior to Phase 5
 
-**Sub-sequencing note:** Build multi-tenancy + RBAC first (touches existing tables), knowledge graph second (additive to hybrid search), and public API + SDKs last.
+**Sub-sequencing note:** Build multi-tenancy + RBAC first (touches existing tables and powers admin feedback authorization), knowledge graph second (additive to hybrid search), and public API + SDKs last.
 
 ---
 
@@ -82,6 +94,7 @@ chat + memory endpoints · Master System Prompt with RULE-1, 2, 4, 5, 7, 8 activ
 - JetBrains + Neovim plugins
 - Shared team memory + real-time collaboration
 - SaaS billing (Stripe) + usage analytics dashboard
+- **Feedback Ecosystem Enhancements *(Future Enhancement)*:** optional bug screenshot attachments (via Supabase Storage), admin internal notes, recurring-issue analytics & AI-assisted categorization/summarization, user-facing feedback reference tracking, notification retry management UI, and auto-creating GitHub Issues / Jira / Linear tickets from triaged feedback
 
 **Sequencing note:** Prioritize by validated user demand across Phases 1–4; sequence Stripe billing early when monetizing and real-time collaboration last.
 

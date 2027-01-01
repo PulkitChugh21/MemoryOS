@@ -5,11 +5,11 @@ meaningful unit of work: what got finished, what's in progress right now,
 and what's next. Keep it honest — this is exactly the discipline MemoryOS
 itself is meant to enforce for its users, so it should not go stale.*
 
-**Last updated:** 2026-12-30
+**Last updated:** 2027-01-01
 
 ---
 
-## Current Status: ✅ Phase 2 — Multi-Modal Ingestion: Deployed & Verified Live
+## Current Status: ✅ Phase 3 — Self-Healing Memory & Feedback System: Built & Verified Locally (Pending Deploy Push)
 
 **Frontend:** https://memory-os-gamma.vercel.app
 **Backend:** https://memoryos-production-cf09.up.railway.app
@@ -145,26 +145,32 @@ itself is meant to enforce for its users, so it should not go stale.*
     - Added targeted cross-project recall in `api/chat.py` + `llm/prompt_builder.py` (`RULE-7` scoped lookup with stop-word/guardrail preventing broad account memory dumps, skipping foreign-fact cloning into local memory, and persisting `[[MEMORYOS_RECALLED:...]]` jump chips across session reloads) and clickable `Open <project> →` chips in `ChatPage.tsx`
     - Added Search Projects bar with match badges & snippet previews in `ProjectsPage.tsx`
     - Added automated unit/API tests in `tests/test_core_and_phase2.py` (29/29 passing) and verified `npm run build` + `npm run lint`
+  - [x] **Phase 3 Core — Self-Healing Memory Engine (Jan 2027):**
+    - Added Alembic migration `c4f8a3d2e615` (`memory_conflicts` + `feedback` tables with PostgreSQL RLS lockdown) applied cleanly to live Supabase DB
+    - Added `app/memory/self_healing/` (`staleness_detector.py`, `conflict_resolver.py`, `consolidator.py`, `gap_detector.py`, `health_service.py`) + Celery/Beat worker `app/worker.py` (`celery==5.4.0`, `redis==5.2.1`) + Upstash REST cooldown support & non-blocking chat fallback
+    - Added `/memory/{id}/health`, `/memory/{id}/self-heal`, `/memory/{id}/conflicts`, `/memory/{id}/conflicts/{cid}/resolve`, and `/memory/{id}/facts/{fid}/restore` endpoints, plus proactive `knowledge_gap_hint` on `chat.py` and updated `/health` (`version: 0.3.0`, `phase: 3`)
+    - Built Memory Health Dashboard UI (`HealthPage.tsx` at `/health/:projectId`) and chat sidebar health indicator linking cleanly from `ChatPage`, `FilesPage`, and `TimelinePage`
+  - [x] **Phase 3 Feedback & Issue Reporting MVP — Option B Context-Aware (Jan 2027):**
+    - Added `app/api/feedback.py` (`POST /api/v1/feedback`, `GET /api/v1/feedback/mine`), optional JWT dependency (`get_optional_current_user_id`), project ownership verification, honeypot + Upstash Redis/memory rate-limit & duplicate guards (`app/services/rate_limit.py`), and Resend REST alerts (`app/services/feedback_email.py` defaulting recipient to `support.memoryos@gmail.com` via `httpx`, preserving saved DB records when `RESEND_API_KEY` is unset or delivery fails)
+    - Built single reusable `FeedbackFormContent` + `FeedbackModal` + `/feedback` `FeedbackPage` mounted across `LoginPage` (`Contact / Feedback`), `RegisterPage` bottom-left (`Need help with something? ↗` → `/feedback?source=RegisterPage`), `ProjectsPage` user dropdown (`💬 Feedback / Help` + optional project selector), and workspace headers (`ChatPage`, `FilesPage`, `TimelinePage`, `HealthPage` auto-attaching `source_page`, `project_id`, and `project_name`)
+    - Verified `37/37` backend tests passing, `npm run build` (`413` modules) + `oxlint` (`0` errors), and full live Chrome E2E QA across all entry points and Memory Health scans
 
 ## 🔨 Currently Being Worked On
 
-- Phase 1 and Phase 2 (including multi-format document ingestion, persistent chat file attachments, connection pooling/caching performance overhaul, jellyfish midnight theme, and full desktop/tablet/mobile responsiveness) are complete, verified, and deployed live on Railway + Vercel + Supabase + Qdrant.
+- Phase 3 (Self-Healing Memory Engine & Feedback Reporting MVP) is complete and verified locally against Supabase, Qdrant, and Upstash Redis; ready to commit & push to GitHub so Railway and Vercel redeploy (set `RESEND_API_KEY` in Railway env vars to enable live email delivery to `support.memoryos@gmail.com`).
 
 ## ⏭️ Next Up
 
-1. **Next Core Build — Phase 3: Self-Healing Memory Engine (Weeks 13–18):**
-   - Celery background worker (`app/worker.py`) powered by Upstash Redis
-   - `memory_conflicts` table + Alembic migration + LLM Conflict Resolver (`app/memory/self_healing/conflict_resolver.py`)
-   - Domain-aware Staleness Detector (`staleness_detector.py`: code 7d, decisions 30d, goals 90d)
-   - Nightly Memory Consolidator (`consolidator.py`: compress episodes older than 30 days into dense summaries)
-   - Proactive Knowledge Gap Detector (`gap_detector.py`: flag low-confidence retrievals in chat)
-   - Self-Healing API endpoints + **Memory Health Dashboard UI** (coverage score, freshness %, conflict review/resolution, consolidation trigger)
-2. **Optional Deferred Phase 2.5 Interfaces (parallelizable alongside or prior to Phase 3):**
+1. **Optional Deferred Phase 2.5 Interfaces:**
    - VS Code extension (`vscode-extension/`) for editor file capture & memory recall
    - CLI (`cli/` — `memoryos ask`, `push`, `status`)
-3. **Subsequent Milestones (Phase 4 & Phase 5):**
-   - Phase 4: Org multi-tenancy + PostgreSQL RLS + RBAC + Knowledge Graph (Tier 4) + public REST API & Python/JS/Go SDKs + Helm chart
-   - Phase 5: GitHub/Jira/Notion integrations, JetBrains/Neovim plugins, shared team memory, SaaS billing
+2. **Next Core Milestone — Phase 4: Enterprise Scale (Weeks 19–26):**
+   - Org multi-tenancy + PostgreSQL RLS + RBAC (`owner`, `admin`, `member`, `viewer`)
+   - Knowledge Graph (Tier 4)
+   - Public REST API & Python/JS/Go SDKs + Helm chart
+   - Admin Feedback Dashboard + RBAC/security testing + controlled external beta validation
+3. **Phase 5 — Ecosystem (Weeks 27–36):**
+   - GitHub/Jira/Notion integrations (including feedback-to-ticket sync), JetBrains/Neovim plugins, shared team memory, feedback screenshots/analytics/AI triage, SaaS billing
 
 ## 🧭 Decisions Log (append-only — don't edit past entries, add new ones)
 
@@ -217,6 +223,8 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-08 | Made entire website responsive across desktop, tablet (`<= 960px`), and smartphone (`<= 640px` / `<= 440px`): adaptive auth split-to-stack layouts, wrapping headers & file rows, `minmax(min(100%, 280px), 1fr)` projects grid, `100dvh` mobile chat shell, and a slide-over Memory Stats/Sessions/Facts drawer on tablet & mobile |
 | 2026-12-08 | Simplified auth hero on `LoginPage.tsx` and `RegisterPage.tsx` to display only the dominant `MemoryOS` title (`56px`/`36px`) above the smaller tagline (`24px`/`16px`), removing the description paragraph and feature list so the login/register pages fit in a single phone screen without scrolling |
 | 2026-12-08 | Synced `README.md`, `memoryos/frontend/README.md`, `Architecture.md`, `Design.md`, `Phases.md`, and `Memory.md` to reflect actual Phase 1–2 implementation, UI/responsive changes, and next-step Phase 3 / Phase 2.5 roadmap |
+| 2027-01-01 | Incorporated Feedback & Issue Reporting System into existing roadmap (MVP + tests in Phase 3, RBAC Admin Feedback Dashboard & external beta in Phase 4, screenshot/analytics/issue-sync enhancements in Phase 5) using Option B + single context-aware `FeedbackModal` across `LoginPage`, `ProjectsPage`, and workspace headers (`ChatPage`, `FilesPage`, `TimelinePage`) backed by Resend REST API via `httpx` |
+| 2027-01-01 | Implemented Phase 3 together (Self-Healing Memory engine + Celery worker + `HealthPage.tsx` AND Feedback MVP + `FeedbackModal` + `FeedbackPage` at `/feedback`), moved `ProjectsPage` entry into the user profile dropdown menu (`💬 Feedback / Help`), added bottom-left `"Need help with something? ↗"` redirect on `RegisterPage`, defaulted alert email to `support.memoryos@gmail.com` with safe DB preservation when `RESEND_API_KEY` is absent, and applied Alembic migration `c4f8a3d2e615` to Supabase |
 
 ## 📝 How to Update This File
 
