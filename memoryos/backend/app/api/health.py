@@ -37,10 +37,18 @@ async def health_check():
     # Check Gemini
     services["gemini"] = "configured" if settings.gemini_api_key else "missing"
 
+    # Check Phase 3 Redis / Feedback Email services
+    services["redis"] = (
+        "configured"
+        if (settings.upstash_redis_rest_url and settings.upstash_redis_rest_token)
+        else "fallback_memory"
+    )
+    services["feedback_email"] = "configured" if settings.resend_api_key else "unconfigured"
+
     return HealthResponse(
         status="ok",
-        version="0.2.0",
-        phase=2,
+        version="0.3.0",
+        phase=3,
         services=services,
     )
 

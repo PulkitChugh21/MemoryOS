@@ -43,6 +43,7 @@ from app.memory.project_search import (
     retrieve_cross_project_context,
 )
 from app.memory.retrieval import retrieve_context
+from app.memory.self_healing import build_chat_gap_hint, run_project_self_healing
 from app.memory.semantic import scroll_file_chunks, upsert_embeddings_batch
 from app.memory.structured import get_all_facts_text, store_facts_batch
 from app.schemas import ChatMessage, ChatResponse, CrossProjectMatch, ErrorResponse
@@ -296,6 +297,12 @@ async def _finalize_chat_turn_background(
                         source="conversation",
                     )
                 await db.commit()
+
+        # Phase 3: Run non-blocking self-healing check (respects Upstash cooldown, never fails chat)
+        try:
+            await run_project_self_healing(project_id, force=False, use_llm_judge=bool(extracted_facts))
+        except Exception as heal_err:
+            logger.warning("chat_self_healing_skipped", project_id=str(project_id), error=str(heal_err)[:150])
     except Exception as e:
         logger.warning("chat_background_finalize_failed", project_id=str(project_id), error=str(e)[:200])
 
@@ -457,12 +464,19 @@ async def chat(
         recalled_projects=len(recalled_projects),
     )
 
+    gap_hint = (
+        None
+        if recalled_projects
+        else build_chat_gap_hint(clean_message, retrieved_chunks, structured_facts)
+    )
+
     return ChatResponse(
         response=response_text,
         session_id=session_id,
         sources_used=len(retrieved_chunks) + len(recalled_projects),
         attachments=payload.attachments,
         recalled_projects=[CrossProjectMatch(**m) for m in recalled_projects],
+        knowledge_gap_hint=gap_hint,
     )
 
 
@@ -491,7 +505,7 @@ async def chat_stream(
     (
         query_embedding,
         retrieved_chunks,
-        _,
+        structured_facts,
         recalled_projects,
         blocked_broad_dump,
         system_instruction,
@@ -502,6 +516,12 @@ async def chat_stream(
         session_id,
         rag_message,
         raw_user_text=clean_message,
+    )
+
+    gap_hint = (
+        None
+        if (blocked_broad_dump or recalled_projects)
+        else build_chat_gap_hint(clean_message, retrieved_chunks, structured_facts)
     )
 
     async def event_generator():
@@ -517,6 +537,7 @@ async def chat_stream(
                     "recalled_projects": [
                         {**m, "project_id": str(m["project_id"])} for m in recalled_projects
                     ],
+                    "knowledge_gap_hint": gap_hint,
                 }),
             }
 

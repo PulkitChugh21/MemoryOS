@@ -13,8 +13,8 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user_id
-from app.db.models import MemoryEpisode, MemoryFact, Project, ProjectFile
-from app.db.session import run_readonly
+from app.db.models import MemoryConflict, MemoryEpisode, MemoryFact, Project, ProjectFile
+from app.db.session import get_db, run_readonly
 from app.memory.episodic import (
     count_episodes,
     decode_assistant_recalled,
@@ -23,16 +23,28 @@ from app.memory.episodic import (
     get_session_history,
     list_sessions,
 )
+from app.memory.self_healing import (
+    compute_project_health,
+    list_project_conflicts,
+    resolve_conflict,
+    run_project_self_healing,
+)
 from app.memory.semantic import get_collection_info
-from app.memory.structured import count_facts, get_fact_by_id, get_facts
+from app.memory.structured import count_facts, get_fact_by_id, get_facts, update_fact
 from app.schemas import (
     ChatFileAttachment,
+    ConflictFactSummary,
+    ConflictListResponse,
+    ConflictResponse,
+    ConflictResolveRequest,
     CrossProjectMatch,
     EpisodeListResponse,
     EpisodeResponse,
     FactListResponse,
     FactResponse,
+    MemoryHealthResponse,
     ProjectResponse,
+    SelfHealRunResponse,
     SessionListResponse,
     TimelineEvent,
     TimelineResponse,
@@ -161,6 +173,14 @@ async def _fetch_project_and_counts(
         .where(ProjectFile.project_id == project_id, ProjectFile.is_current == True)  # noqa: E712
         .scalar_subquery()
         .label("total_files"),
+        select(func.count(MemoryConflict.id))
+        .where(MemoryConflict.project_id == project_id, MemoryConflict.status == "unresolved")
+        .scalar_subquery()
+        .label("unresolved_conflicts"),
+        select(func.count(MemoryFact.id))
+        .where(MemoryFact.project_id == project_id, MemoryFact.is_stale == True)  # noqa: E712
+        .scalar_subquery()
+        .label("stale_facts"),
     ).where(
         Project.id == project_id,
         Project.owner_id == uid,
@@ -432,4 +452,134 @@ async def get_workspace_overview(
             total=total_facts,
         ),
         "sessions": SessionListResponse(sessions=sessions, total=total_sessions),
+        "health_summary": {
+            "unresolved_conflicts": int(row.unresolved_conflicts or 0),
+            "stale_facts": int(row.stale_facts or 0),
+        },
     }
+
+
+# ===========================
+# Self-Healing Memory Endpoints (Phase 3)
+# ===========================
+
+def _serialize_conflict(c: MemoryConflict) -> ConflictResponse:
+    return ConflictResponse(
+        id=c.id,
+        project_id=c.project_id,
+        conflict_type=c.conflict_type,
+        description=c.description,
+        resolution=c.resolution,
+        status=c.status,
+        detected_at=c.detected_at,
+        resolved_at=c.resolved_at,
+        fact_a=ConflictFactSummary.model_validate(c.fact_a) if c.fact_a else None,
+        fact_b=ConflictFactSummary.model_validate(c.fact_b) if c.fact_b else None,
+    )
+
+
+@router.get("/{project_id}/health", response_model=MemoryHealthResponse)
+async def get_memory_health(
+    project_id: uuid.UUID,
+    user_id: str = Depends(get_current_user_id),
+):
+    """Get live Phase 3 Memory Health scores, freshness, conflicts, and gaps."""
+    from app.api.projects import _get_user_project
+
+    async def _fetch(db: AsyncSession):
+        await _get_user_project(db, project_id, user_id)
+        return await compute_project_health(db, project_id)
+
+    health_data = await run_readonly(_fetch)
+    return MemoryHealthResponse(**health_data)
+
+
+@router.post("/{project_id}/self-heal", response_model=SelfHealRunResponse)
+async def trigger_self_healing(
+    project_id: uuid.UUID,
+    user_id: str = Depends(get_current_user_id),
+):
+    """Trigger an immediate Phase 3 self-healing scan for the project."""
+    from app.api.projects import _get_user_project
+
+    await run_readonly(lambda db: _get_user_project(db, project_id, user_id))
+    result = await run_project_self_healing(project_id, force=True, use_llm_judge=True)
+    return SelfHealRunResponse(
+        project_id=project_id,
+        conflicts_detected=int(result["conflicts_detected"]),
+        facts_marked_stale=int(result["facts_marked_stale"]),
+        episodes_consolidated=int(result["episodes_consolidated"]),
+        gaps_found=int(result["gaps_found"]),
+        health=MemoryHealthResponse(**result["health"]),
+    )
+
+
+@router.get("/{project_id}/conflicts", response_model=ConflictListResponse)
+async def get_project_conflicts(
+    project_id: uuid.UUID,
+    status_filter: str = Query(default="unresolved"),
+    user_id: str = Depends(get_current_user_id),
+):
+    """List detected memory conflicts for a project."""
+    from app.api.projects import _get_user_project
+
+    async def _fetch(db: AsyncSession):
+        await _get_user_project(db, project_id, user_id)
+        return await list_project_conflicts(db, project_id, status_filter=status_filter)
+
+    rows = await run_readonly(_fetch)
+    serialized = [_serialize_conflict(c) for c in rows]
+    return ConflictListResponse(conflicts=serialized, total=len(serialized))
+
+
+@router.post("/{project_id}/conflicts/{conflict_id}/resolve", response_model=ConflictResponse)
+async def resolve_project_conflict(
+    project_id: uuid.UUID,
+    conflict_id: uuid.UUID,
+    payload: ConflictResolveRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Resolve a flagged memory conflict (keep_a, keep_b, update, or dismiss)."""
+    from app.api.projects import _get_user_project
+
+    await _get_user_project(db, project_id, user_id)
+    updated = await resolve_conflict(
+        db=db,
+        project_id=project_id,
+        conflict_id=conflict_id,
+        action=payload.action,
+        merged_value=payload.merged_value,
+    )
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error": {
+                    "code": "CONFLICT_NOT_FOUND",
+                    "message": "Memory conflict not found.",
+                    "details": {},
+                }
+            },
+        )
+    return _serialize_conflict(updated)
+
+
+@router.post("/{project_id}/facts/{fact_id}/restore", response_model=FactResponse)
+async def restore_stale_fact(
+    project_id: uuid.UUID,
+    fact_id: uuid.UUID,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Mark a stale fact fresh again and reset its updated_at timestamp."""
+    from app.api.projects import _get_user_project
+
+    await _get_user_project(db, project_id, user_id)
+    restored = await update_fact(db=db, project_id=project_id, fact_id=fact_id, is_stale=False)
+    if not restored:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"error": {"code": "FACT_NOT_FOUND", "message": "Fact not found.", "details": {}}},
+        )
+    return FactResponse.model_validate(restored)
