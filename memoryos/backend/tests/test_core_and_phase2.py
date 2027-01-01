@@ -121,12 +121,12 @@ class TestAuthAndHealthEndpoints(unittest.TestCase):
         else:
             os.environ["SKIP_EMAIL_DELIVERABILITY_CHECK"] = self._prev_skip
 
-    def test_health_phase2_and_debug_routes_removed(self):
+    def test_health_phase3_and_debug_routes_removed(self):
         res = self.client.get("/api/v1/health")
         self.assertEqual(res.status_code, 200)
         body = res.json()
-        self.assertEqual(body["phase"], 2)
-        self.assertEqual(body["version"], "0.2.0")
+        self.assertEqual(body["phase"], 3)
+        self.assertEqual(body["version"], "0.3.0")
 
         # Sensitive debug/DDL routes must not exist publicly
         self.assertEqual(self.client.get("/api/v1/health/users").status_code, 404)
@@ -878,6 +878,442 @@ class TestProjectSearchAndCrossProjectRecall(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(body2["recalled_projects"][0]["project_name"], "TestProject2")
         finally:
             app.dependency_overrides.clear()
+
+
+class TestPhase3SelfHealing(unittest.IsolatedAsyncioTestCase):
+    """Verify Phase 3 staleness sweeps, conflict resolution, consolidation, gap hints, and worker."""
+
+    async def test_staleness_detector_marks_expired_domain_facts(self):
+        from datetime import timedelta
+        from app.db.models import MemoryFact
+        from app.memory.self_healing.staleness_detector import sweep_project_staleness
+
+        pid = uuid.uuid4()
+        now = datetime.now(timezone.utc)
+        old_tech = MemoryFact(
+            id=uuid.uuid4(),
+            project_id=pid,
+            fact_type="tech_stack",
+            key="Primary Framework",
+            value="Flask",
+            ttl_days=7,
+            is_stale=False,
+            created_at=now - timedelta(days=10),
+            updated_at=now - timedelta(days=10),
+        )
+        fresh_goal = MemoryFact(
+            id=uuid.uuid4(),
+            project_id=pid,
+            fact_type="goal",
+            key="Launch Target",
+            value="Beta in Q1",
+            ttl_days=90,
+            is_stale=False,
+            created_at=now - timedelta(days=5),
+            updated_at=now - timedelta(days=5),
+        )
+
+        db = MagicMock()
+        res_mock = MagicMock()
+        res_mock.scalars.return_value.all.return_value = [old_tech, fresh_goal]
+        db.execute = AsyncMock(return_value=res_mock)
+        db.flush = AsyncMock()
+
+        marked = await sweep_project_staleness(db, pid, now=now)
+        self.assertEqual(marked, 1)
+        self.assertTrue(old_tech.is_stale)
+        self.assertFalse(fresh_goal.is_stale)
+        db.flush.assert_awaited_once()
+
+    async def test_conflict_detection_and_resolution_actions(self):
+        from app.db.models import MemoryConflict, MemoryFact
+        from app.memory.self_healing.conflict_resolver import (
+            detect_project_conflicts,
+            resolve_conflict,
+        )
+
+        pid = uuid.uuid4()
+        now = datetime.now(timezone.utc)
+        fa = MemoryFact(
+            id=uuid.uuid4(),
+            project_id=pid,
+            fact_type="tech_stack",
+            key="Primary Database",
+            value="PostgreSQL",
+            confidence=0.9,
+            is_stale=False,
+            created_at=now,
+            updated_at=now,
+        )
+        fb = MemoryFact(
+            id=uuid.uuid4(),
+            project_id=pid,
+            fact_type="tech_stack",
+            key="primary database",
+            value="MongoDB",
+            confidence=0.8,
+            is_stale=False,
+            created_at=now,
+            updated_at=now,
+        )
+
+        facts_res = MagicMock()
+        facts_res.scalars.return_value.all.return_value = [fa, fb]
+        existing_res = MagicMock()
+        existing_res.scalars.return_value.all.return_value = []
+
+        db = MagicMock()
+        db.execute = AsyncMock(side_effect=[facts_res, existing_res])
+        db.add = MagicMock()
+        db.flush = AsyncMock()
+
+        created = await detect_project_conflicts(db, pid, use_llm_judge=False)
+        self.assertEqual(created, 1)
+        db.add.assert_called_once()
+        conflict_obj = db.add.call_args[0][0]
+        self.assertEqual(conflict_obj.status, "unresolved")
+
+        # Resolve with keep_a -> marks fb stale
+        conflict_obj.fact_a = fa
+        conflict_obj.fact_b = fb
+        resolve_res = MagicMock()
+        resolve_res.scalar_one_or_none.return_value = conflict_obj
+        db.execute = AsyncMock(return_value=resolve_res)
+        db.flush = AsyncMock()
+
+        resolved = await resolve_conflict(db, pid, conflict_obj.id, action="keep_a")
+        self.assertIsNotNone(resolved)
+        self.assertEqual(resolved.status, "resolved_keep_a")
+        self.assertTrue(fb.is_stale)
+        self.assertFalse(fa.is_stale)
+
+    async def test_consolidator_compresses_old_episodes_with_offline_fallback(self):
+        from datetime import timedelta
+        from app.db.models import MemoryEpisode
+        from app.memory.self_healing.consolidator import consolidate_project_episodes
+
+        pid = uuid.uuid4()
+        sid = uuid.uuid4()
+        old_dt = datetime.now(timezone.utc) - timedelta(days=45)
+        ep1 = MemoryEpisode(
+            id=uuid.uuid4(),
+            project_id=pid,
+            session_id=sid,
+            role="user",
+            content="We decided to use Qdrant for semantic vectors.",
+            is_compressed=False,
+            created_at=old_dt,
+        )
+        ep2 = MemoryEpisode(
+            id=uuid.uuid4(),
+            project_id=pid,
+            session_id=sid,
+            role="assistant",
+            content="Recorded Qdrant with 3072-dim embeddings.",
+            is_compressed=False,
+            created_at=old_dt,
+        )
+
+        db = MagicMock()
+        res_mock = MagicMock()
+        res_mock.scalars.return_value.all.return_value = [ep1, ep2]
+        db.execute = AsyncMock(return_value=res_mock)
+        db.flush = AsyncMock()
+
+        with patch(
+            "app.memory.self_healing.consolidator.generate_fast_response",
+            new=AsyncMock(side_effect=RuntimeError("quota")),
+        ):
+            count = await consolidate_project_episodes(db, pid, older_than_days=30)
+
+        self.assertEqual(count, 2)
+        self.assertTrue(ep1.is_compressed)
+        self.assertTrue(ep2.is_compressed)
+        self.assertIn("Archived session summary", ep1.summary)
+
+    def test_gap_detector_and_worker_tasks_registered(self):
+        from app.memory.self_healing.gap_detector import build_chat_gap_hint, detect_project_gaps
+        from app.db.models import MemoryFact
+        from app.worker import celery_app
+
+        hint = build_chat_gap_hint(
+            "What database pooling settings are we using in production?",
+            retrieved_chunks=[],
+            structured_facts=[],
+        )
+        self.assertIsNotNone(hint)
+        self.assertIn("Limited project context", hint)
+
+        gaps = detect_project_gaps(
+            facts=[MemoryFact(id=uuid.uuid4(), project_id=uuid.uuid4(), fact_type="open_question", key="Redis URL", value="Do we need TLS?", confidence=0.5, is_stale=False)],
+            total_episodes=4,
+            unresolved_conflicts=1,
+        )
+        topics = [g["topic"] for g in gaps]
+        self.assertIn("Conflicting Memory Facts", topics)
+        self.assertIn("Missing Tech Stack", topics)
+
+        self.assertIn("memoryos.self_heal_project", celery_app.tasks)
+        self.assertIn("memoryos.nightly_self_healing_sweep", celery_app.tasks)
+        self.assertIn("memoryos.retry_failed_feedback_emails", celery_app.tasks)
+
+    def test_health_and_self_heal_endpoints(self):
+        from app.core.security import get_current_user_id
+
+        uid = uuid.uuid4()
+        pid = uuid.uuid4()
+        now = datetime.now(timezone.utc)
+        health_payload = {
+            "project_id": pid,
+            "health_score": 88,
+            "coverage_score": 76,
+            "freshness_percentage": 100,
+            "total_facts": 4,
+            "fresh_facts": 4,
+            "stale_facts": 0,
+            "unresolved_conflicts": 0,
+            "total_episodes": 6,
+            "compressed_episodes": 2,
+            "knowledge_gaps": [],
+            "last_checked_at": now,
+        }
+        app.dependency_overrides[get_current_user_id] = lambda: str(uid)
+        client = TestClient(app)
+        try:
+            with (
+                patch("app.api.projects._get_user_project", new=AsyncMock(return_value=MagicMock(id=pid))),
+                patch("app.api.memory.compute_project_health", new=AsyncMock(return_value=health_payload)),
+            ):
+                res = client.get(f"/api/v1/memory/{pid}/health")
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.json()["health_score"], 88)
+
+            with (
+                patch("app.api.projects._get_user_project", new=AsyncMock(return_value=MagicMock(id=pid))),
+                patch(
+                    "app.api.memory.run_project_self_healing",
+                    new=AsyncMock(
+                        return_value={
+                            "project_id": pid,
+                            "conflicts_detected": 1,
+                            "facts_marked_stale": 2,
+                            "episodes_consolidated": 0,
+                            "gaps_found": 0,
+                            "health": health_payload,
+                        }
+                    ),
+                ),
+            ):
+                res2 = client.post(f"/api/v1/memory/{pid}/self-heal")
+            self.assertEqual(res2.status_code, 200)
+            self.assertEqual(res2.json()["conflicts_detected"], 1)
+            self.assertEqual(res2.json()["facts_marked_stale"], 2)
+        finally:
+            app.dependency_overrides.clear()
+
+
+class TestPhase3FeedbackSystem(unittest.TestCase):
+    """Verify feedback validation, honeypot, rate limiting, email decoupling, and isolation."""
+
+    def setUp(self):
+        from app.services.rate_limit import reset_in_memory_rate_limits
+        reset_in_memory_rate_limits()
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    def test_feedback_validation_and_honeypot_spam_protection(self):
+        # Missing/bad fields rejected
+        bad_res = self.client.post(
+            "/api/v1/feedback",
+            json={
+                "email": "not-an-email",
+                "feedback_type": "Bug / Technical Issue",
+                "subject": "Hi",
+                "description": "short",
+                "source_page": "LoginPage",
+            },
+        )
+        self.assertEqual(bad_res.status_code, 422)
+
+        # Honeypot filled blocks submission cleanly
+        spam_res = self.client.post(
+            "/api/v1/feedback",
+            json={
+                "email": "bot@example.com",
+                "feedback_type": "Other",
+                "subject": "Automated spam subject",
+                "description": "This message came with a filled hidden website field.",
+                "source_page": "RegisterPage",
+                "website": "https://spam.example.com",
+            },
+        )
+        self.assertEqual(spam_res.status_code, 400)
+        self.assertEqual(spam_res.json()["detail"]["error"]["code"], "SPAM_DETECTED")
+
+    def test_unauthenticated_feedback_saved_even_when_email_fails_or_unconfigured(self):
+        fake_db = MagicMock()
+        fake_db.add = MagicMock()
+        fake_db.commit = AsyncMock()
+        fake_db.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=None)))
+
+        async def _fake_refresh(obj):
+            if not getattr(obj, "created_at", None):
+                obj.created_at = datetime.now(timezone.utc)
+
+        fake_db.refresh = AsyncMock(side_effect=_fake_refresh)
+        fake_factory = MagicMock()
+        fake_factory.return_value.__aenter__ = AsyncMock(return_value=fake_db)
+        fake_factory.return_value.__aexit__ = AsyncMock(return_value=None)
+
+        with (
+            patch("app.api.feedback.get_session_factory", return_value=fake_factory),
+            patch("app.api.feedback.send_feedback_notification_email", new=AsyncMock(return_value=(False, "RESEND_API_KEY is not configured."))),
+            patch("app.api.feedback.check_feedback_rate_limit", return_value=(True, 4)),
+            patch("app.api.feedback.is_duplicate_feedback_submission", return_value=False),
+        ):
+            res = self.client.post(
+                "/api/v1/feedback",
+                json={
+                    "email": "visitor@example.com",
+                    "feedback_type": "Bug / Technical Issue",
+                    "subject": "Cannot sign up on mobile",
+                    "description": "Getting a network timeout when pressing Create Account.",
+                    "source_page": "RegisterPage",
+                },
+            )
+
+        self.assertEqual(res.status_code, 201)
+        body = res.json()
+        self.assertFalse(body["email_sent"])
+        self.assertEqual(body["notification_status"], "Failed")
+        self.assertEqual(body["status"], "New")
+        self.assertEqual(body["title"], "Your feedback has been received!")
+        fake_db.add.assert_called_once()
+        saved_row = fake_db.add.call_args[0][0]
+        self.assertIsNone(saved_row.user_id)
+        self.assertEqual(saved_row.source_page, "RegisterPage")
+
+    def test_authenticated_feedback_with_project_and_html_escaped_email_payload(self):
+        from app.db.models import Feedback, Project
+        from app.services.feedback_email import _build_email_payload
+
+        uid = uuid.uuid4()
+        pid = uuid.uuid4()
+        fb = Feedback(
+            id=uuid.uuid4(),
+            user_id=uid,
+            project_id=pid,
+            project_name="Recall <Script>",
+            email="dev@example.com",
+            feedback_type="UI / UX Suggestion",
+            subject="Header button spacing <test>",
+            description="Line 1\n<script>alert(1)</script>",
+            source_page="ChatPage",
+            status="New",
+            notification_status="Pending",
+            created_at=datetime.now(timezone.utc),
+        )
+        email_payload = _build_email_payload(fb)
+        self.assertEqual(email_payload["to"], ["support.memoryos@gmail.com"])
+        self.assertEqual(email_payload["reply_to"], ["dev@example.com"])
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", email_payload["html"])
+        self.assertNotIn("<script>alert(1)</script>", email_payload["html"])
+
+        # Reject project attachment when user does not own project
+        from app.core.security import get_optional_current_user_id
+        app.dependency_overrides[get_optional_current_user_id] = lambda: str(uid)
+        with (
+            patch("app.api.feedback.check_feedback_rate_limit", return_value=(True, 4)),
+            patch("app.api.feedback.is_duplicate_feedback_submission", return_value=False),
+            patch("app.api.feedback.run_readonly", new=AsyncMock(return_value=None)),
+        ):
+            res_forbidden_proj = self.client.post(
+                "/api/v1/feedback",
+                json={
+                    "email": "dev@example.com",
+                    "feedback_type": "Bug / Technical Issue",
+                    "subject": "Foreign project test",
+                    "description": "Trying to attach someone else's project id here.",
+                    "source_page": "ChatPage",
+                    "project_id": str(pid),
+                },
+            )
+        self.assertEqual(res_forbidden_proj.status_code, 404)
+
+        # Rate limit response returns 429 cleanly
+        with patch("app.api.feedback.check_feedback_rate_limit", return_value=(False, 0)):
+            res_rl = self.client.post(
+                "/api/v1/feedback",
+                json={
+                    "email": "dev@example.com",
+                    "feedback_type": "General Feedback",
+                    "subject": "Rate limit check",
+                    "description": "Should return 429 when rate limiter rejects the request.",
+                    "source_page": "LoginPage",
+                },
+            )
+        self.assertEqual(res_rl.status_code, 429)
+        self.assertEqual(res_rl.json()["detail"]["error"]["code"], "RATE_LIMITED")
+
+    def test_resend_email_delivery_success_and_retry_flow(self):
+        from app.core.config import get_settings
+        from app.db.models import Feedback
+        from app.services.feedback_email import (
+            retry_failed_feedback_notifications,
+            send_feedback_notification_email,
+        )
+
+        fb = Feedback(
+            id=uuid.uuid4(),
+            user_id=None,
+            project_id=None,
+            project_name=None,
+            email="reporter@example.com",
+            feedback_type="Feature Request",
+            subject="Add keyboard shortcut",
+            description="Support Ctrl+Enter to submit feedback quickly.",
+            source_page="LoginPage",
+            status="New",
+            notification_status="Failed",
+            created_at=datetime.now(timezone.utc),
+        )
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.text = '{"id":"email_123"}'
+        mock_client = MagicMock()
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_ctx = MagicMock()
+        mock_ctx.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_ctx.__aexit__ = AsyncMock(return_value=None)
+
+        async def _run():
+            with (
+                patch.object(get_settings(), "resend_api_key", "re_test_key"),
+                patch("app.services.feedback_email.httpx.AsyncClient", return_value=mock_ctx),
+            ):
+                sent, err = await send_feedback_notification_email(fb)
+                self.assertTrue(sent)
+                self.assertIsNone(err)
+                posted_json = mock_client.post.call_args.kwargs["json"]
+                self.assertEqual(posted_json["to"], ["support.memoryos@gmail.com"])
+                self.assertEqual(posted_json["reply_to"], ["reporter@example.com"])
+                self.assertIn("onboarding@resend.dev", posted_json["from"])
+
+                # Verify retry updates Failed -> Sent cleanly
+                db = MagicMock()
+                res_mock = MagicMock()
+                res_mock.scalars.return_value.all.return_value = [fb]
+                db.execute = AsyncMock(return_value=res_mock)
+                db.flush = AsyncMock()
+                retry_stats = await retry_failed_feedback_notifications(db)
+                self.assertEqual(retry_stats, {"attempted": 1, "sent": 1, "still_failed": 0})
+                self.assertEqual(fb.notification_status, "Sent")
+
+        import asyncio
+        asyncio.run(_run())
 
 
 if __name__ == "__main__":
