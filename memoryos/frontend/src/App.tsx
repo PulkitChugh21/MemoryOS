@@ -15,6 +15,8 @@ import ProjectsPage from './pages/ProjectsPage';
 import ChatPage from './pages/ChatPage';
 import FilesPage from './pages/FilesPage';
 import TimelinePage from './pages/TimelinePage';
+import HealthPage from './pages/HealthPage';
+import FeedbackPage from './pages/FeedbackPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { token, user, isLoading } = useAuthStore();
@@ -40,10 +42,12 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/feedback" element={<FeedbackPage />} />
       <Route path="/projects" element={<ProtectedRoute><ProjectsPage /></ProtectedRoute>} />
       <Route path="/chat/:projectId" element={<ProtectedRoute><ChatPage /></ProtectedRoute>} />
       <Route path="/files/:projectId" element={<ProtectedRoute><FilesPage /></ProtectedRoute>} />
       <Route path="/timeline/:projectId" element={<ProtectedRoute><TimelinePage /></ProtectedRoute>} />
+      <Route path="/health/:projectId" element={<ProtectedRoute><HealthPage /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/projects" replace />} />
     </Routes>
   );

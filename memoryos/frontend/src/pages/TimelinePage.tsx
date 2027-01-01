@@ -8,6 +8,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { projectsApi, memoryApi } from '../api/client';
+import FeedbackModal from '../components/FeedbackModal';
 
 interface TimelineEvent {
   event_type: string;
@@ -54,6 +55,7 @@ export default function TimelinePage() {
 
   const [filter, setFilter] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [showFeedback, setShowFeedback] = useState(false);
 
   const { data: project, isError: projectError } = useQuery<any>({
     queryKey: ['project', projectId],
@@ -124,8 +126,20 @@ export default function TimelinePage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
           <button onClick={() => navigate(`/files/${projectId}`)} className="btn-ghost"
             style={{ padding: '7px 12px', fontSize: '13px' }}>📁 <span className="hide-on-xs">Files</span></button>
+          <button onClick={() => navigate(`/health/${projectId}`)} className="btn-ghost"
+            style={{ padding: '7px 12px', fontSize: '13px' }}>🩹 <span className="hide-on-xs">Health</span></button>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
             style={{ padding: '7px 12px', fontSize: '13px' }}>💬 <span className="hide-on-xs">Chat</span></button>
+          <button
+            id="workspace-feedback-button"
+            type="button"
+            onClick={() => setShowFeedback(true)}
+            className="btn-ghost"
+            style={{ padding: '7px 12px', fontSize: '13px' }}
+            title="Share project feedback"
+          >
+            🛟 <span className="hide-on-xs">Feedback</span>
+          </button>
         </div>
       </header>
 
@@ -267,6 +281,15 @@ export default function TimelinePage() {
           </div>
         )}
       </div>
+
+      <FeedbackModal
+        isOpen={showFeedback}
+        onClose={() => setShowFeedback(false)}
+        sourcePage="TimelinePage"
+        projectId={projectId || null}
+        projectName={project?.name || null}
+        allowProjectSelect={false}
+      />
     </div>
   );
 }

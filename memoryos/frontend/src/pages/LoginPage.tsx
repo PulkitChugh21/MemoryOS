@@ -7,10 +7,12 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import FeedbackModal from '../components/FeedbackModal';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showFeedback, setShowFeedback] = useState(false);
   const { login, isLoading, error, clearError } = useAuthStore();
   const navigate = useNavigate();
 
@@ -151,8 +153,36 @@ export default function LoginPage() {
               Create one
             </Link>
           </p>
+
+          <p style={{ textAlign: 'center', marginTop: '12px', marginBottom: 0 }}>
+            <button
+              id="login-feedback-link"
+              type="button"
+              onClick={() => setShowFeedback(true)}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                fontSize: '13px',
+                color: 'var(--color-text-muted)',
+                cursor: 'pointer',
+                textDecoration: 'underline',
+                textUnderlineOffset: '3px',
+                fontFamily: 'var(--font-body)',
+              }}
+            >
+              Contact / Feedback
+            </button>
+          </p>
         </div>
       </div>
+
+      <FeedbackModal
+        isOpen={showFeedback}
+        onClose={() => setShowFeedback(false)}
+        sourcePage="LoginPage"
+        allowProjectSelect={false}
+      />
     </div>
   );
 }

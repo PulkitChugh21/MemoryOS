@@ -9,6 +9,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { projectsApi, filesApi } from '../api/client';
 import { useChatStore } from '../store/chatStore';
+import FeedbackModal from '../components/FeedbackModal';
 import {
   DEFAULT_SUPPORTED_CATEGORIES,
   formatBytes,
@@ -66,6 +67,7 @@ export default function FilesPage() {
   const [versions, setVersions] = useState<FileVersion[]>([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [showSupported, setShowSupported] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -235,8 +237,20 @@ export default function FilesPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
           <button onClick={() => navigate(`/timeline/${projectId}`)} className="btn-ghost"
             style={{ padding: '7px 12px', fontSize: '13px' }}>📅 <span className="hide-on-xs">Timeline</span></button>
+          <button onClick={() => navigate(`/health/${projectId}`)} className="btn-ghost"
+            style={{ padding: '7px 12px', fontSize: '13px' }}>🩹 <span className="hide-on-xs">Health</span></button>
           <button onClick={() => navigate(`/chat/${projectId}`)} className="btn-ghost"
             style={{ padding: '7px 12px', fontSize: '13px' }}>💬 <span className="hide-on-xs">Chat</span></button>
+          <button
+            id="workspace-feedback-button"
+            type="button"
+            onClick={() => setShowFeedback(true)}
+            className="btn-ghost"
+            style={{ padding: '7px 12px', fontSize: '13px' }}
+            title="Share project feedback"
+          >
+            🛟 <span className="hide-on-xs">Feedback</span>
+          </button>
         </div>
       </header>
 
@@ -501,6 +515,15 @@ export default function FilesPage() {
           </div>
         </div>
       )}
+
+      <FeedbackModal
+        isOpen={showFeedback}
+        onClose={() => setShowFeedback(false)}
+        sourcePage="FilesPage"
+        projectId={projectId || null}
+        projectName={project?.name || null}
+        allowProjectSelect={false}
+      />
     </div>
   );
 }

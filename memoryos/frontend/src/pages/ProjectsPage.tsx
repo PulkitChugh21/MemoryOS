@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../store/authStore';
 import { projectsApi, authApi, memoryApi, type ProjectSearchHit, type ProjectSearchResponse } from '../api/client';
+import FeedbackModal from '../components/FeedbackModal';
 
 interface Project {
   id: string;
@@ -30,6 +31,7 @@ export default function ProjectsPage() {
   const [newType, setNewType] = useState('software_dev');
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [editName, setEditName] = useState('');
@@ -198,7 +200,7 @@ export default function ProjectsPage() {
       <header className="app-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
           <span style={{ fontFamily: 'var(--font-display)', fontSize: '20px', fontWeight: 700, color: '#f5f7ff', letterSpacing: '-0.02em' }}>MemoryOS</span>
-          <span className="badge badge--recall hide-on-xs" style={{ marginLeft: '6px' }}>Phase 2</span>
+          <span className="badge badge--recall hide-on-xs" style={{ marginLeft: '6px' }}>Phase 3</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }} ref={menuRef}>
           <button
@@ -222,6 +224,14 @@ export default function ProjectsPage() {
                 onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-surface-raised)'}
                 onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
                 👤 Profile Settings
+              </button>
+              <button
+                id="projects-feedback-menu-item"
+                onClick={() => { setShowFeedback(true); setShowUserMenu(false); }}
+                style={{ width: '100%', textAlign: 'left', padding: '10px 14px', background: 'transparent', border: 'none', color: 'var(--color-text-primary)', fontSize: '14px', cursor: 'pointer', borderRadius: '10px', transition: 'background 0.15s' }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-surface-raised)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}>
+                💬 Feedback / Help
               </button>
               <div style={{ height: '1px', margin: '4px 10px', background: 'rgba(108, 182, 255, 0.14)' }} />
               <button onClick={() => { logout(); setShowUserMenu(false); }} style={{ width: '100%', textAlign: 'left', padding: '10px 14px', background: 'transparent', border: 'none', color: 'var(--color-conflict)', fontSize: '14px', cursor: 'pointer', borderRadius: '10px', transition: 'background 0.15s' }}
@@ -580,6 +590,14 @@ export default function ProjectsPage() {
           </div>
         </div>
       )}
+
+      <FeedbackModal
+        isOpen={showFeedback}
+        onClose={() => setShowFeedback(false)}
+        sourcePage="ProjectsPage"
+        allowProjectSelect={true}
+        projects={projects.map((p) => ({ id: p.id, name: p.name }))}
+      />
     </div>
   );
 }

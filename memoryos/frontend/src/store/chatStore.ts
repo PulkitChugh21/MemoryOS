@@ -12,6 +12,7 @@ interface ChatMessage {
   content: string;
   attachments?: ChatFileAttachment[];
   recalledProjects?: CrossProjectMatch[];
+  knowledgeGapHint?: string | null;
   sourcesUsed?: number;
   timestamp: string;
   isStreaming?: boolean;
@@ -134,6 +135,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         role: 'assistant',
         content: data.response,
         sourcesUsed: data.sources_used,
+        knowledgeGapHint: data.knowledge_gap_hint || undefined,
         recalledProjects:
           data.recalled_projects && data.recalled_projects.length > 0
             ? data.recalled_projects

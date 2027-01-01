@@ -120,6 +120,15 @@ export default function RegisterPage() {
           </p>
         </div>
       </div>
+
+      <Link
+        id="register-feedback-link"
+        to="/feedback?source=RegisterPage"
+        className="register-help-link"
+      >
+        <span>Need help with something?</span>
+        <span aria-hidden="true" style={{ fontSize: '14px', lineHeight: 1 }}>↗</span>
+      </Link>
     </div>
   );
 }

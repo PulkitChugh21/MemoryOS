@@ -16,6 +16,7 @@ import 'katex/dist/katex.min.css';
 import { useChatStore } from '../store/chatStore';
 import { useAuthStore } from '../store/authStore';
 import { memoryApi, filesApi, type ChatFileAttachment } from '../api/client';
+import FeedbackModal from '../components/FeedbackModal';
 import {
   DEFAULT_SUPPORTED_EXTENSIONS,
   formatBytes,
@@ -124,6 +125,7 @@ interface WorkspaceOverview {
   stats: any;
   facts: { facts: Fact[]; total: number };
   sessions: { sessions: SessionSummary[]; total: number };
+  health_summary?: { unresolved_conflicts: number; stale_facts: number };
 }
 
 export default function ChatPage() {
@@ -135,6 +137,7 @@ export default function ChatPage() {
   const [removingFileId, setRemovingFileId] = useState<string | null>(null);
   const [uploadStatus, setUploadStatus] = useState('');
   const [showSidebar, setShowSidebar] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
@@ -181,6 +184,8 @@ export default function ChatPage() {
   const stats = overview?.stats || null;
   const facts = overview?.facts?.facts || [];
   const sessions = overview?.sessions?.sessions || [];
+  const unresolvedConflicts = overview?.health_summary?.unresolved_conflicts ?? 0;
+  const staleFactsCount = overview?.health_summary?.stale_facts ?? 0;
 
   useEffect(() => {
     if (projectId) {
@@ -208,6 +213,10 @@ export default function ChatPage() {
     void queryClient.prefetchQuery({
       queryKey: ['timeline', projectId, ''],
       queryFn: async () => (await memoryApi.timeline(projectId, { limit: 100 })).data.events || [],
+    });
+    void queryClient.prefetchQuery({
+      queryKey: ['memory-health', projectId],
+      queryFn: async () => (await memoryApi.health(projectId)).data,
     });
   }, [projectId, overview, queryClient]);
 
@@ -406,6 +415,30 @@ export default function ChatPage() {
           <button onClick={() => navigate(`/timeline/${projectId}`)} className="btn-ghost"
             style={{ padding: '6px 10px', fontSize: '12px' }} title="Memory Timeline">
             📅 <span className="hide-on-xs">Timeline</span>
+          </button>
+          <button
+            id="chat-health-button"
+            onClick={() => navigate(`/health/${projectId}`)}
+            className="btn-ghost"
+            style={{ padding: '6px 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            title="Memory Health Dashboard"
+          >
+            🩹 <span className="hide-on-xs">Health</span>
+            {unresolvedConflicts > 0 && (
+              <span style={{ padding: '1px 6px', borderRadius: '999px', fontSize: '10px', fontWeight: 700, background: 'rgba(248, 165, 184, 0.2)', color: 'var(--color-conflict)' }}>
+                {unresolvedConflicts}
+              </span>
+            )}
+          </button>
+          <button
+            id="workspace-feedback-button"
+            type="button"
+            onClick={() => setShowFeedback(true)}
+            className="btn-ghost"
+            style={{ padding: '6px 10px', fontSize: '12px' }}
+            title="Share project feedback"
+          >
+            💬 <span className="hide-on-xs">Feedback</span>
           </button>
           <button
             type="button"
@@ -608,6 +641,11 @@ export default function ChatPage() {
                               ))}
                             </div>
                           )}
+                          {msg.knowledgeGapHint && (
+                            <div style={{ fontSize: '12px', color: 'var(--color-stale)', lineHeight: '18px' }}>
+                              🔍 {msg.knowledgeGapHint}
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -798,8 +836,18 @@ export default function ChatPage() {
 
               <div className="divider" style={{ margin: '18px 0' }} />
 
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span style={{ fontSize: '13px', color: 'var(--color-healthy)', fontWeight: 500 }}>Memory Active</span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '13px', color: unresolvedConflicts > 0 ? 'var(--color-conflict)' : 'var(--color-healthy)', fontWeight: 500 }}>
+                  {unresolvedConflicts > 0 ? `${unresolvedConflicts} conflict(s)` : staleFactsCount > 0 ? `${staleFactsCount} stale fact(s)` : 'Memory Healthy'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/health/${projectId}`)}
+                  className="btn-ghost"
+                  style={{ padding: '4px 10px', fontSize: '11px' }}
+                >
+                  Health Dashboard →
+                </button>
               </div>
             </div>
           ) : (
@@ -923,6 +971,15 @@ export default function ChatPage() {
           )}
         </aside>
       </div>
+
+      <FeedbackModal
+        isOpen={showFeedback}
+        onClose={() => setShowFeedback(false)}
+        sourcePage="ChatPage"
+        projectId={projectId || null}
+        projectName={project?.name || null}
+        allowProjectSelect={false}
+      />
     </div>
   );
 }
