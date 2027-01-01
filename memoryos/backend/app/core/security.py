@@ -19,6 +19,7 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # --- Bearer Token Extractor ---
 security_scheme = HTTPBearer()
+optional_security_scheme = HTTPBearer(auto_error=False)
 
 
 def hash_password(password: str) -> str:
@@ -106,3 +107,21 @@ async def get_current_user_id(
         )
 
     return user_id
+
+
+async def get_optional_current_user_id(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_security_scheme),
+) -> Optional[str]:
+    """
+    Optional Bearer JWT extractor for public endpoints (e.g. feedback submission).
+    Returns verified user_id if a valid token is present, otherwise None.
+    Never blocks unauthenticated visitors even if a stale client token is present.
+    """
+    if credentials is None or not credentials.credentials:
+        return None
+    try:
+        payload = decode_access_token(credentials.credentials)
+        user_id: Optional[str] = payload.get("sub")
+        return user_id or None
+    except HTTPException:
+        return None

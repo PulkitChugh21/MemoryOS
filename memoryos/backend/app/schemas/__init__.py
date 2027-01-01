@@ -260,6 +260,7 @@ class ChatResponse(BaseModel):
     sources_used: int = 0  # How many memory chunks were retrieved
     attachments: list[ChatFileAttachment] = Field(default_factory=list)
     recalled_projects: list[CrossProjectMatch] = Field(default_factory=list)
+    knowledge_gap_hint: Optional[str] = None
 
 
 # ===========================
@@ -388,7 +389,212 @@ class TimelineResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str = "ok"
-    version: str = "0.2.0"
-    phase: int = 2
+    version: str = "0.3.0"
+    phase: int = 3
     services: dict[str, str] = {}  # service_name → "connected" | "error"
+
+
+# ===========================
+# Self-Healing Memory Schemas (Phase 3)
+# ===========================
+
+class ConflictFactSummary(BaseModel):
+    """Compact view of one fact participating in a detected conflict."""
+    id: UUID
+    fact_type: str
+    key: str
+    value: str
+    confidence: float
+    is_stale: bool
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ConflictResponse(BaseModel):
+    """A detected memory conflict with both conflicting facts."""
+    id: UUID
+    project_id: UUID
+    conflict_type: str
+    description: str
+    resolution: Optional[str] = None
+    status: str
+    detected_at: datetime
+    resolved_at: Optional[datetime] = None
+    fact_a: Optional[ConflictFactSummary] = None
+    fact_b: Optional[ConflictFactSummary] = None
+
+
+class ConflictListResponse(BaseModel):
+    conflicts: list[ConflictResponse]
+    total: int
+
+
+class ConflictResolveRequest(BaseModel):
+    """User resolution action for a conflict."""
+    action: str = Field(..., pattern="^(keep_a|keep_b|dismiss|update)$")
+    merged_value: Optional[str] = Field(default=None, max_length=4000)
+
+    @model_validator(mode="after")
+    def validate_merged_value(self):
+        if self.action == "update" and not (self.merged_value and self.merged_value.strip()):
+            raise ValueError("Please enter the updated fact value when choosing Update.")
+        return self
+
+
+class KnowledgeGapItem(BaseModel):
+    """Proactive gap detected in a project's memory."""
+    topic: str
+    question: str
+    reason: str
+    severity: str = "medium"  # low | medium | high
+
+
+class MemoryHealthResponse(BaseModel):
+    """Project memory health scores, counts, and detected gaps."""
+    project_id: UUID
+    health_score: int
+    coverage_score: int
+    freshness_percentage: int
+    total_facts: int
+    fresh_facts: int
+    stale_facts: int
+    unresolved_conflicts: int
+    total_episodes: int
+    compressed_episodes: int
+    knowledge_gaps: list[KnowledgeGapItem] = Field(default_factory=list)
+    last_checked_at: datetime
+
+
+class SelfHealRunResponse(BaseModel):
+    """Summary returned after a Phase 3 self-healing sweep."""
+    project_id: UUID
+    conflicts_detected: int = 0
+    facts_marked_stale: int = 0
+    episodes_consolidated: int = 0
+    gaps_found: int = 0
+    health: MemoryHealthResponse
+
+
+# ===========================
+# Feedback System Schemas (Phase 3)
+# ===========================
+
+ALLOWED_FEEDBACK_TYPES = {
+    "Bug / Technical Issue",
+    "Feature Request",
+    "UI / UX Suggestion",
+    "General Feedback",
+    "Other",
+}
+
+ALLOWED_SOURCE_PAGES = {
+    "LoginPage",
+    "RegisterPage",
+    "ProjectsPage",
+    "ChatPage",
+    "FilesPage",
+    "TimelinePage",
+    "HealthPage",
+    "FeedbackPage",
+}
+
+
+def _clean_text_field(val: str) -> str:
+    """Trim whitespace and strip unsafe ASCII control characters (keeping newlines/tabs)."""
+    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", val or "")
+    return cleaned.strip()
+
+
+class FeedbackCreate(BaseModel):
+    """Validated user feedback / bug report submission."""
+    email: EmailStr
+    feedback_type: str
+    subject: str = Field(..., min_length=3, max_length=200)
+    description: str = Field(..., min_length=10, max_length=4000)
+    source_page: str
+    project_id: Optional[UUID] = None
+    website: Optional[str] = Field(default="", max_length=200)  # Honeypot trap
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def validate_feedback_email(cls, v: str) -> str:
+        if not isinstance(v, str) or not v.strip():
+            raise ValueError("Please enter a valid email address.")
+        cleaned = v.strip().lower()
+        try:
+            info = validate_email(cleaned, check_deliverability=False)
+            return info.normalized.lower()
+        except EmailNotValidError:
+            raise ValueError("Please enter a valid email address.")
+
+    @field_validator("feedback_type", mode="before")
+    @classmethod
+    def validate_feedback_type(cls, v: str) -> str:
+        cleaned = _clean_text_field(str(v or ""))
+        if cleaned not in ALLOWED_FEEDBACK_TYPES:
+            raise ValueError("Please choose a valid feedback type.")
+        return cleaned
+
+    @field_validator("source_page", mode="before")
+    @classmethod
+    def validate_source_page(cls, v: str) -> str:
+        cleaned = _clean_text_field(str(v or ""))
+        if cleaned not in ALLOWED_SOURCE_PAGES:
+            raise ValueError("Unsupported feedback source page.")
+        return cleaned
+
+    @field_validator("subject", mode="before")
+    @classmethod
+    def validate_subject(cls, v: str) -> str:
+        cleaned = _clean_text_field(str(v or ""))
+        if not cleaned:
+            raise ValueError("Subject is required.")
+        if len(cleaned) < 3:
+            raise ValueError("Subject must be at least 3 characters long.")
+        if len(cleaned) > 200:
+            raise ValueError("Subject cannot exceed 200 characters.")
+        return cleaned
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def validate_description(cls, v: str) -> str:
+        cleaned = _clean_text_field(str(v or ""))
+        if not cleaned:
+            raise ValueError("Please describe your feedback.")
+        if len(cleaned) < 10:
+            raise ValueError("Please provide at least 10 characters describing your feedback.")
+        if len(cleaned) > 4000:
+            raise ValueError("Your description exceeds the allowed length (4000 characters max).")
+        return cleaned
+
+
+class FeedbackSubmitResponse(BaseModel):
+    """Response distinguishing saved+sent vs saved+email-failed safely."""
+    id: UUID
+    status: str
+    notification_status: str
+    email_sent: bool
+    title: str
+    message: str
+    created_at: datetime
+
+
+class FeedbackUserItem(BaseModel):
+    """Authenticated user's own submitted feedback summary."""
+    id: UUID
+    feedback_type: str
+    subject: str
+    source_page: str
+    project_name: Optional[str] = None
+    status: str
+    notification_status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class FeedbackUserListResponse(BaseModel):
+    items: list[FeedbackUserItem]
+    total: int
 

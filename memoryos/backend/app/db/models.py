@@ -61,6 +61,9 @@ class User(Base):
 
     # Relationships
     projects = relationship("Project", back_populates="owner", lazy="select")
+    feedback_submissions = relationship(
+        "Feedback", back_populates="user", lazy="select", passive_deletes=True
+    )
 
     def __repr__(self) -> str:
         return f"<User {self.email}>"
@@ -117,6 +120,9 @@ class Project(Base):
     )
     files = relationship(
         "ProjectFile", back_populates="project", lazy="select"
+    )
+    conflicts = relationship(
+        "MemoryConflict", back_populates="project", lazy="select"
     )
 
     # Indexes
@@ -301,3 +307,116 @@ class ProjectFile(Base):
         Index("ix_files_project_filename", "project_id", "filename", "is_current"),
         Index("ix_files_project_current", "project_id", "is_current"),
     )
+
+
+class MemoryConflict(Base):
+    """
+    Detected contradiction or mismatch between two stored memory facts (Phase 3).
+    Maps to Architecture.md §5: memory_conflicts.
+    """
+
+    __tablename__ = "memory_conflicts"
+
+    id = Column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True
+    )
+    project_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    conflict_type = Column(
+        String(50), nullable=False, default="contradiction"
+    )  # contradiction | version_mismatch | outdated_override
+    fact_a_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("memory_facts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    fact_b_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("memory_facts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    description = Column(Text, default="", nullable=False)
+    resolution = Column(Text, nullable=True)
+    status = Column(
+        String(30), nullable=False, default="unresolved"
+    )  # unresolved | resolved_keep_a | resolved_keep_b | dismissed | updated
+    detected_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+    # Relationships
+    project = relationship("Project", back_populates="conflicts")
+    fact_a = relationship("MemoryFact", foreign_keys=[fact_a_id])
+    fact_b = relationship("MemoryFact", foreign_keys=[fact_b_id])
+
+    __table_args__ = (
+        Index("ix_conflicts_project_status", "project_id", "status"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<MemoryConflict {self.conflict_type} ({self.status})>"
+
+
+class Feedback(Base):
+    """
+    User feedback, bug report, and help submission (Phase 3).
+    Uses ON DELETE SET NULL for user_id and project_id so valid reports are preserved
+    even if a user deletes an account or problematic project.
+    """
+
+    __tablename__ = "feedback"
+
+    id = Column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True
+    )
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    project_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    project_name = Column(String(255), nullable=True)
+    email = Column(String(255), nullable=False, index=True)
+    feedback_type = Column(String(60), nullable=False)
+    subject = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    source_page = Column(String(60), nullable=False)
+    status = Column(String(30), nullable=False, default="New")
+    notification_status = Column(String(30), nullable=False, default="Pending")
+    notification_error = Column(String(500), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    # Relationships
+    user = relationship("User", back_populates="feedback_submissions")
+    project = relationship("Project")
+
+    __table_args__ = (
+        Index("ix_feedback_user_created", "user_id", "created_at"),
+        Index("ix_feedback_status_notif", "status", "notification_status"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<Feedback {self.feedback_type}: {self.subject[:40]}>"

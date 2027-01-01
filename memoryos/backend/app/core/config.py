@@ -32,6 +32,31 @@ class Settings(BaseSettings):
     upstash_redis_rest_url: str = Field(default="", alias="UPSTASH_REDIS_REST_URL")
     upstash_redis_rest_token: str = Field(default="", alias="UPSTASH_REDIS_REST_TOKEN")
 
+    # --- Phase 3: Celery & Self-Healing ---
+    celery_broker_url: str = Field(default="", alias="CELERY_BROKER_URL")
+    self_healing_auto_scan_cooldown_seconds: int = Field(
+        default=120, alias="SELF_HEALING_COOLDOWN_SECONDS"
+    )
+    episode_consolidation_days: int = Field(
+        default=30, alias="EPISODE_CONSOLIDATION_DAYS"
+    )
+
+    # --- Phase 3: Feedback & Email Notifications (Resend REST API) ---
+    resend_api_key: str = Field(default="", alias="RESEND_API_KEY")
+    feedback_from_email: str = Field(
+        default="MemoryOS Feedback <onboarding@resend.dev>",
+        alias="FEEDBACK_FROM_EMAIL",
+    )
+    feedback_to_email: str = Field(
+        default="support.memoryos@gmail.com", alias="FEEDBACK_TO_EMAIL"
+    )
+    feedback_rate_limit_max: int = Field(
+        default=5, alias="FEEDBACK_RATE_LIMIT_MAX"
+    )
+    feedback_rate_limit_window_seconds: int = Field(
+        default=900, alias="FEEDBACK_RATE_LIMIT_WINDOW_SECONDS"
+    )
+
     # --- Gemini API ---
     gemini_api_key: str = Field(..., alias="GEMINI_API_KEY")
 
