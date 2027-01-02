@@ -57,10 +57,16 @@ MemoryOS uses a deep abyssal ocean aesthetic drawn from bioluminescent marine vi
 
 - **Viewport-Safe Modals:** `.modal-overlay` supports `overflow-y: auto` and `.modal-card` enforces `max-height: calc(100dvh - 32px)` (`24px` on phones) + `overflow-y: auto`. **Profile Settings** (`ProjectsPage.tsx`) uses a balanced two-column grid (`Account Details` + `Change Password`) with a compact `Danger Zone` footer row so the entire dialog fits on screen at once on desktop and wraps cleanly on mobile.
 
-## 6. Upcoming UI Work (Phase 3)
+## 6. Implemented Phase 3 UI Components
 
-- **Memory Health Dashboard & Badges:** Coverage score gauge, memory freshness meter, conflict count summary, and clean conflict side-by-side resolution cards (using the existing `#6cb6ff` / `#d6b8e0` / `#ebd0a7` / `#f8a5b8` tokens without introducing glowing dots).
-- **Reusable Context-Aware Feedback Modal (`FeedbackModal`):** Single modal component styled with `.modal-overlay` / `.modal-card` viewport clamping and subtle contextual page/project indicator:
-  - `LoginPage`: unobtrusive `Contact / Feedback` link in `.auth-card` footer preserving single-screen mobile layout (`source_page = LoginPage`, unauthenticated allowed, no project context)
-  - `ProjectsPage`: `Share Feedback` trigger (`source_page = ProjectsPage`, optional project selector allowing project-specific or general submissions)
-  - Workspace Header (`ChatPage`, `FilesPage`, `TimelinePage`): compact `.btn-ghost` `Feedback` trigger using `.hide-on-xs` responsiveness (`source_page` auto-set, active `project_id` + `project_name` auto-attached, no project selector rendered)
+- **Memory Health Dashboard (`/health/:projectId`, `HealthPage.tsx`):** Overall Health, Coverage Score, Freshness % (`fresh_facts / total_facts`), unresolved conflict count & compressed episode summary, on-demand self-healing scan trigger, side-by-side conflict resolution cards (`Keep Fact A`, `Keep Fact B`, `Update Value`, `Dismiss`), knowledge gap cards (`Clarify in Chat →`), stale fact restoration (`Mark Fresh`), and compact workspace header `🩹 Health` navigation (using `#6cb6ff` / `#d6b8e0` / `#ebd0a7` / `#f8a5b8` tokens without glowing dots).
+- **Reusable Context-Aware Feedback Components (`FeedbackFormContent.tsx`, `FeedbackModal.tsx`, `FeedbackPage.tsx` at `/feedback`):** Viewport-safe `.modal-overlay` / `.modal-card` container and dedicated Feedback Center sharing one form component and subtle contextual page/project banner:
+  - `LoginPage`: unobtrusive `Contact / Feedback` link inside `.auth-card` footer preserving single-screen mobile layout (`source_page = LoginPage`, unauthenticated allowed, no project context)
+  - `RegisterPage`: bottom-left `.register-help-link` (`"Need help with something? ↗"`) redirecting cleanly to `/feedback?source=RegisterPage`
+  - `ProjectsPage`: `💬 Feedback / Help` entry inside the user profile dropdown menu alongside `Profile Settings` and `Sign Out` (`source_page = ProjectsPage`, optional project selector)
+  - Workspace Headers (`ChatPage`, `FilesPage`, `TimelinePage`, `HealthPage`): compact `.btn-ghost` `Feedback` trigger using `.hide-on-xs` responsiveness (`source_page` auto-set, active `project_id` + `project_name` auto-attached, no project selector rendered)
+
+## 7. Upcoming UI Work (Phase 4–5)
+
+- **Admin Feedback Dashboard (Phase 4):** RBAC-guarded searchable & filterable feedback management table and status workflow (`New` / `In Progress` / `Resolved`).
+- **Enterprise & Ecosystem Views (Phase 4–5):** Organization switcher, RBAC member controls, Tier-4 Knowledge Graph view, and GitHub / Jira / Notion sync status cards.

@@ -42,7 +42,7 @@ chat + memory endpoints · Master System Prompt with RULE-1, 2, 4, 5, 7, 8 activ
 
 ---
 
-## Phase 3 — Self-Healing Memory & Feedback MVP (Weeks 13–18) ✅ COMPLETE (Built & Verified Locally)
+## Phase 3 — Self-Healing Memory & Feedback MVP (Weeks 13–18) ✅ COMPLETE
 
 **Goal:** Memory stays accurate automatically — no manual cleanup needed — while capturing real user feedback and bug reports directly from the app.
 
@@ -62,9 +62,9 @@ chat + memory endpoints · Master System Prompt with RULE-1, 2, 4, 5, 7, 8 activ
   - **RegisterPage:** bottom-left `"Need help with something? ↗"` link redirecting to `/feedback?source=RegisterPage`
   - **ProjectsPage:** `💬 Feedback / Help` option inside user dropdown menu (`source_page = ProjectsPage`, optional project selector)
   - **Project Workspace (`ChatPage`, `FilesPage`, `TimelinePage`, `HealthPage`):** compact header `Feedback` button (`source_page` & active `project_id`/`project_name` auto-attached, no project selector rendered)
-- ✅ Automated verification (`37/37` backend tests passing, Vite build + `oxlint` passing, and Chrome E2E QA verified)
+- ✅ Automated verification (`38/38` backend tests passing, Vite build + `oxlint` passing, Chrome E2E QA verified, and live Resend email delivery to `support.memoryos@gmail.com` verified)
 
-**Shipped (Local + Supabase `c4f8a3d2e615`):** `memory_conflicts` + `feedback` tables · `/memory/{id}/health`, `/self-heal`, `/conflicts/*`, `/facts/*/restore`, `/feedback*` endpoints · `HealthPage` + context-aware `FeedbackModal` / `FeedbackPage`.
+**Shipped:** `memory_conflicts` + `feedback` tables (`c4f8a3d2e615` live on Supabase) · `/memory/{id}/health`, `/self-heal`, `/conflicts/*`, `/facts/*/restore`, `/feedback*` endpoints · `HealthPage` + context-aware `FeedbackModal` / `FeedbackPage` + Resend alerts · RULE-3 active end-to-end.
 
 ---
 

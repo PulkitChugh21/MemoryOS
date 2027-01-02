@@ -5,11 +5,11 @@ meaningful unit of work: what got finished, what's in progress right now,
 and what's next. Keep it honest — this is exactly the discipline MemoryOS
 itself is meant to enforce for its users, so it should not go stale.*
 
-**Last updated:** 2027-01-01
+**Last updated:** 2027-01-02
 
 ---
 
-## Current Status: ✅ Phase 3 — Self-Healing Memory & Feedback System: Built & Verified Locally (Pending Deploy Push)
+## Current Status: ✅ Phase 3 — Self-Healing Memory & Feedback MVP: Complete & Pushed to GitHub (Deploying to Railway & Vercel)
 
 **Frontend:** https://memory-os-gamma.vercel.app
 **Backend:** https://memoryos-production-cf09.up.railway.app
@@ -153,11 +153,12 @@ itself is meant to enforce for its users, so it should not go stale.*
   - [x] **Phase 3 Feedback & Issue Reporting MVP — Option B Context-Aware (Jan 2027):**
     - Added `app/api/feedback.py` (`POST /api/v1/feedback`, `GET /api/v1/feedback/mine`), optional JWT dependency (`get_optional_current_user_id`), project ownership verification, honeypot + Upstash Redis/memory rate-limit & duplicate guards (`app/services/rate_limit.py`), and Resend REST alerts (`app/services/feedback_email.py` defaulting recipient to `support.memoryos@gmail.com` via `httpx`, preserving saved DB records when `RESEND_API_KEY` is unset or delivery fails)
     - Built single reusable `FeedbackFormContent` + `FeedbackModal` + `/feedback` `FeedbackPage` mounted across `LoginPage` (`Contact / Feedback`), `RegisterPage` bottom-left (`Need help with something? ↗` → `/feedback?source=RegisterPage`), `ProjectsPage` user dropdown (`💬 Feedback / Help` + optional project selector), and workspace headers (`ChatPage`, `FilesPage`, `TimelinePage`, `HealthPage` auto-attaching `source_page`, `project_id`, and `project_name`)
-    - Verified `37/37` backend tests passing, `npm run build` (`413` modules) + `oxlint` (`0` errors), and full live Chrome E2E QA across all entry points and Memory Health scans
+    - Verified `38/38` backend tests passing (including Resend `200 OK` alert delivery & failed-notification retry tests), `npm run build` (`413` modules) + `oxlint` (`0` errors), full Chrome E2E QA, and **live Resend email delivery to `support.memoryos@gmail.com`** (`RESEND_API_KEY`, `FEEDBACK_FROM_EMAIL`, `FEEDBACK_TO_EMAIL` configured locally and on Railway)
+    - Organized feedback specs & runbook inside `memoryos/docs/` (`Feedback_system.md`, `Feedback_Email_and_Supabase_Setup.md`) and pushed 5 sequential Phase 3 commits (`1cf48c0`..`d0bbbf9`) to `origin/main`
 
 ## 🔨 Currently Being Worked On
 
-- Phase 3 (Self-Healing Memory Engine & Feedback Reporting MVP) is complete and verified locally against Supabase, Qdrant, and Upstash Redis; ready to commit & push to GitHub so Railway and Vercel redeploy (set `RESEND_API_KEY` in Railway env vars to enable live email delivery to `support.memoryos@gmail.com`).
+- Phases 1, 2, and 3 (including Cross-Project Search & Recall, Self-Healing Memory Engine & Health Dashboard, and Context-Aware Feedback with live Resend alerts to `support.memoryos@gmail.com`) are complete, verified, and pushed to GitHub (`main`) for live Railway + Vercel deployment. Ready to begin **Phase 4 (Enterprise Scale)** or optional **Phase 2.5 (VS Code extension / CLI)**.
 
 ## ⏭️ Next Up
 
@@ -223,8 +224,8 @@ itself is meant to enforce for its users, so it should not go stale.*
 | 2026-12-08 | Made entire website responsive across desktop, tablet (`<= 960px`), and smartphone (`<= 640px` / `<= 440px`): adaptive auth split-to-stack layouts, wrapping headers & file rows, `minmax(min(100%, 280px), 1fr)` projects grid, `100dvh` mobile chat shell, and a slide-over Memory Stats/Sessions/Facts drawer on tablet & mobile |
 | 2026-12-08 | Simplified auth hero on `LoginPage.tsx` and `RegisterPage.tsx` to display only the dominant `MemoryOS` title (`56px`/`36px`) above the smaller tagline (`24px`/`16px`), removing the description paragraph and feature list so the login/register pages fit in a single phone screen without scrolling |
 | 2026-12-08 | Synced `README.md`, `memoryos/frontend/README.md`, `Architecture.md`, `Design.md`, `Phases.md`, and `Memory.md` to reflect actual Phase 1–2 implementation, UI/responsive changes, and next-step Phase 3 / Phase 2.5 roadmap |
-| 2027-01-01 | Incorporated Feedback & Issue Reporting System into existing roadmap (MVP + tests in Phase 3, RBAC Admin Feedback Dashboard & external beta in Phase 4, screenshot/analytics/issue-sync enhancements in Phase 5) using Option B + single context-aware `FeedbackModal` across `LoginPage`, `ProjectsPage`, and workspace headers (`ChatPage`, `FilesPage`, `TimelinePage`) backed by Resend REST API via `httpx` |
 | 2027-01-01 | Implemented Phase 3 together (Self-Healing Memory engine + Celery worker + `HealthPage.tsx` AND Feedback MVP + `FeedbackModal` + `FeedbackPage` at `/feedback`), moved `ProjectsPage` entry into the user profile dropdown menu (`💬 Feedback / Help`), added bottom-left `"Need help with something? ↗"` redirect on `RegisterPage`, defaulted alert email to `support.memoryos@gmail.com` with safe DB preservation when `RESEND_API_KEY` is absent, and applied Alembic migration `c4f8a3d2e615` to Supabase |
+| 2027-01-02 | Verified live Resend email delivery to `support.memoryos@gmail.com` using `onboarding@resend.dev` on a Resend account registered to `support.memoryos@gmail.com`, organized `Feedback_system.md` & setup runbook inside `memoryos/docs/`, updated project docs (`README.md`, `Memory.md`, `Phases.md`, `Design.md`, `01_project_foundation.md`), and pushed Phase 3 sequentially to GitHub (`main`) |
 
 ## 📝 How to Update This File
 

@@ -93,7 +93,8 @@ expertise required — Railway and Vercel handle all infrastructure.
 - SQLAlchemy (async) + Alembic — ORM and database migrations
 - Qdrant Python client — vector store read/write
 - google-generativeai SDK — Gemini LLM (`gemini-3.5-flash-lite` + fallback) + `gemini-embedding-001`
-- Celery + Redis — background job queue for self-healing workers (Phase 3)
+- Celery + Redis — background job queue (`app/worker.py`) for Phase 3 self-healing workers & email retries
+- Resend REST API (via `httpx`) — Phase 3 transactional feedback alert notifications (`support.memoryos@gmail.com`)
 - python-jose + passlib + bcrypt — JWT auth + password hashing
 - structlog — structured JSON logging for Railway log drain
 - tiktoken — token counting for context window management
@@ -111,8 +112,8 @@ expertise required — Railway and Vercel handle all infrastructure.
 
 ## Current Status & Next Milestone
 
-- **Completed:** Phase 1 (Foundation) and Phase 2 (Multi-Modal Ingestion — `.pdf`/`.docx`/`.pptx`/code/text uploads & version diffs, persistent chat attachments, hybrid RRF retrieval, structured facts, memory timeline, pooling & caching latency overhaul, Bioluminescent Midnight theme, and responsive desktop/tablet/mobile UI) are deployed and live on Railway + Vercel + Supabase + Qdrant.
-- **Next Up:** **Phase 3 — Self-Healing Memory** (Celery + Upstash Redis background worker, LLM conflict resolver + `memory_conflicts`, staleness TTL sweeps, nightly episode consolidation, proactive gap detection, and Memory Health Dashboard UI), plus optional **Phase 2.5** VS Code extension and CLI tool.
+- **Completed:** Phase 1 (Foundation), Phase 2 (Multi-Modal Ingestion, hybrid RRF retrieval, pooling/caching overhaul, responsive UI, cross-project search & targeted recall), and Phase 3 (Self-Healing Memory Engine — `staleness_detector`, `conflict_resolver`, `consolidator`, `gap_detector`, `worker.py`, `HealthPage` — plus Option B Context-Aware Feedback MVP & live Resend alerts).
+- **Next Up:** **Phase 4 — Enterprise Scale** (Org multi-tenancy, RLS, RBAC, Tier-4 Knowledge Graph, Public API & SDKs, Helm chart, Admin Feedback Dashboard, and external beta testing), plus optional **Phase 2.5** VS Code extension & CLI tool (and optional dedicated Railway worker/beat service for scheduled `worker.py` cron runs).
 
 ## Prerequisites (before any phase)
 
